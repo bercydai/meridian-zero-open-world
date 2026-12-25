@@ -1,7 +1,6 @@
 // Offline procedural Web Audio soundscape: biome wind drone, Sail-Rover hum, glider rush, footsteps & chimes.
 export function createAudioEngine() {
   let ctx = null, muted = false, engOsc = null, engGain = null, windFilter = null, windGain = null, stepT = 0;
-
   function ensure() {
     if (muted) return null;
     if (!ctx && typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)) {
@@ -10,9 +9,7 @@ export function createAudioEngine() {
       const ef = ctx.createBiquadFilter(); ef.type = 'lowpass'; ef.frequency.value = 180;
       engGain = ctx.createGain(); engGain.gain.value = 0.0001;
       engOsc.connect(ef); ef.connect(engGain); engGain.connect(ctx.destination); engOsc.start();
-
-      const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-      const ch = buf.getChannelData(0);
+      const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), ch = buf.getChannelData(0);
       for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
       const ns = ctx.createBufferSource(); ns.buffer = buf; ns.loop = true;
       windFilter = ctx.createBiquadFilter(); windFilter.type = 'bandpass'; windFilter.frequency.value = 420; windFilter.Q.value = 1.4;
@@ -22,7 +19,6 @@ export function createAudioEngine() {
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
   }
-
   function tone(f, dur, type = 'sine', vol = 0.09, endF = null) {
     const c = ensure(); if (!c) return;
     const now = c.currentTime, o = c.createOscillator(), g = c.createGain();
@@ -32,7 +28,6 @@ export function createAudioEngine() {
     o.connect(g); g.connect(c.destination); o.start(now); o.stop(now + dur + 0.02);
   }
   const chord = (fs, dur = 0.65, vol = 0.075) => fs.forEach((f, i) => setTimeout(() => tone(f, dur, 'triangle', vol), i * 65));
-
   return {
     unlock: () => ensure(),
     toggleMute() { muted = !muted; if (engGain) engGain.gain.value = 0.0001; if (windGain) windGain.gain.value = muted ? 0.0001 : 0.018; return muted; },
@@ -55,8 +50,7 @@ export function createAudioEngine() {
       } else {
         engGain.gain.setTargetAtTime(0.0001, now, 0.12);
         if (state.mode === 'foot' && state.player.grounded && state.player.speed > 4) {
-          stepT -= dt;
-          if (stepT <= 0) { tone(state.thermal.zone === 'night' ? 180 : 125, 0.06, 'sine', 0.03, 70); stepT = state.player.speed > 18 ? 0.28 : 0.39; }
+          if ((stepT -= dt) <= 0) { tone(state.thermal.zone === 'night' ? 180 : 125, 0.06, 'sine', 0.03, 70); stepT = state.player.speed > 18 ? 0.28 : 0.39; }
         }
       }
     },
