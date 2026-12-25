@@ -1,290 +1,134 @@
-// HUD controller: compass ribbon, active survey task tracker, dual-pole thermal gauge,
-// interactive full-world atlas list, contextual prompts, and convergence completion card.
+// Slim adventure HUD: compass, quest card, tri-modal bar, NPC dialogue, interactive Atlas, & dual-pane Victory card.
+const fmt = (s) => `${String(Math.floor(Math.max(0, s) / 60)).padStart(2, '0')}:${String(Math.floor(Math.max(0, s)) % 60).padStart(2, '0')}`;
+const wrap = (a) => { let r = (a + Math.PI) % (Math.PI * 2); return (r < 0 ? r + Math.PI * 2 : r) - Math.PI; };
+const $ = (id) => document.getElementById(id);
 
-function formatTime(sec) {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
-}
-
-function wrapAngle(a) {
-  let r = (a + Math.PI) % (Math.PI * 2);
-  if (r < 0) r += Math.PI * 2;
-  return r - Math.PI;
-}
-
-export function createHudController(worldData, callbacks) {
+export function createHudController(worldData, cb) {
   const el = {
-    questTitle: document.getElementById('quest-title'),
-    questTarget: document.getElementById('quest-target'),
-    questDist: document.getElementById('quest-dist'),
-    relayDots: document.getElementById('relay-dots'),
-    relayCount: document.getElementById('relay-count'),
-    discoveryStat: document.getElementById('discovery-stat'),
-    biomePill: document.getElementById('biome-pill'),
-    modeBadge: document.getElementById('mode-badge'),
-    modeSub: document.getElementById('mode-sub'),
-    speedVal: document.getElementById('speed-val'),
-    turboFill: document.getElementById('turbo-fill'),
-    thermalNeedle: document.getElementById('thermal-needle'),
-    thermalLabel: document.getElementById('thermal-label'),
-    interactBtn: document.getElementById('interact-prompt'),
-    interactKey: document.getElementById('interact-key'),
-    interactText: document.getElementById('interact-text'),
-    toast: document.getElementById('toast-banner'),
-    compassTrack: document.getElementById('compass-track'),
-    atlasOverlay: document.getElementById('atlas-overlay'),
-    atlasList: document.getElementById('atlas-landmark-list'),
-    atlasRouteInfo: document.getElementById('atlas-route-info'),
-    atlasSeed: document.getElementById('atlas-seed'),
-    atlasConn: document.getElementById('atlas-connectivity'),
-    prefButtons: Array.from(document.querySelectorAll('[data-route-pref]')),
-    victoryOverlay: document.getElementById('victory-overlay'),
-    vicTime: document.getElementById('vic-time'),
-    vicFoot: document.getElementById('vic-foot'),
-    vicRover: document.getElementById('vic-rover'),
-    vicDiscover: document.getElementById('vic-discover'),
-    vicSeed: document.getElementById('vic-seed'),
-    heroStrip: document.getElementById('hero-strip'),
-    btnOpenAtlas: document.getElementById('btn-open-atlas'),
-    btnCloseAtlas: document.getElementById('btn-close-atlas'),
-    btnContinue: document.getElementById('btn-continue'),
-    btnNewSeed: document.getElementById('btn-new-seed'),
-    btnMute: document.getElementById('btn-mute'),
+    qTitle: $('quest-title'), qTarget: $('quest-target'), qDist: $('quest-dist'), rDots: $('relay-dots'), rCount: $('relay-count'),
+    disc: $('discovery-stat'), biome: $('biome-pill'), mode: $('mode-badge'), spd: $('speed-val'), turbo: $('turbo-fill'),
+    tNeedle: $('thermal-needle'), tLabel: $('thermal-label'), pBtn: $('interact-prompt'), pKey: $('interact-key'), pTxt: $('interact-text'),
+    npcBox: $('npc-dialogue'), npcName: $('npc-name'), npcLine: $('npc-line'), toast: $('toast-banner'), comp: $('compass-track'),
+    aOverlay: $('atlas-overlay'), aList: $('atlas-landmark-list'), aInfo: $('atlas-route-info'), aSeed: $('atlas-seed'), aConn: $('atlas-connectivity'),
+    prefs: Array.from(document.querySelectorAll('[data-route-pref]')),
+    vOverlay: $('victory-overlay'), vAtlas: $('victory-atlas-canvas'), vTime: $('vic-time'), vFoot: $('vic-foot'),
+    vRover: $('vic-rover'), vGlider: $('vic-glider'), vDisc: $('vic-discover'), vSeed: $('vic-seed'),
+    libPill: $('libration-pill'),
   };
 
-  let atlasOpen = false;
-  let victoryDismissed = false;
-  let lastAtlasListHash = '';
+  let atlasOpen = false, vicDismissed = false, lastHash = '';
+  const setAtlasOpen = (open) => { atlasOpen = Boolean(open); el.aOverlay.classList.toggle('hidden', !atlasOpen); };
 
-  function setAtlasOpen(open) {
-    atlasOpen = Boolean(open);
-    el.atlasOverlay.classList.toggle('hidden', !atlasOpen);
-    if (callbacks.onAtlasToggle) callbacks.onAtlasToggle(atlasOpen);
-  }
+  $('btn-open-atlas').addEventListener('click', () => setAtlasOpen(!atlasOpen));
+  $('btn-close-atlas').addEventListener('click', () => setAtlasOpen(false));
+  el.pBtn.addEventListener('click', () => cb.onInteract && cb.onInteract());
+  $('btn-continue').addEventListener('click', () => { vicDismissed = true; el.vOverlay.classList.add('hidden'); });
+  $('btn-new-seed').addEventListener('click', () => cb.onNewSeed && cb.onNewSeed());
+  $('btn-mute').addEventListener('click', (e) => { if (cb.onToggleMute) e.currentTarget.textContent = cb.onToggleMute() ? 'AUDIO OFF' : 'AUDIO ON'; });
+  el.prefs.forEach((b) => b.addEventListener('click', () => cb.onRoutePref && cb.onRoutePref(b.getAttribute('data-route-pref'))));
 
-  el.btnOpenAtlas.addEventListener('click', () => setAtlasOpen(!atlasOpen));
-  el.btnCloseAtlas.addEventListener('click', () => setAtlasOpen(false));
-  el.interactBtn.addEventListener('click', () => callbacks.onInteract && callbacks.onInteract());
-  el.btnContinue.addEventListener('click', () => {
-    victoryDismissed = true;
-    el.victoryOverlay.classList.add('hidden');
-  });
-  el.btnNewSeed.addEventListener('click', () => {
-    if (callbacks.onNewSeed) callbacks.onNewSeed();
-  });
-  el.btnMute.addEventListener('click', () => {
-    if (callbacks.onToggleMute) {
-      const muted = callbacks.onToggleMute();
-      el.btnMute.textContent = muted ? 'AUDIO OFF [X]' : 'AUDIO ON [X]';
-    }
-  });
-
-  for (const btn of el.prefButtons) {
-    btn.addEventListener('click', () => {
-      const pref = btn.getAttribute('data-route-pref');
-      if (callbacks.onRoutePref) callbacks.onRoutePref(pref);
-    });
-  }
-
-  function rebuildAtlasList(summary) {
-    const hash = `${summary.activeTarget.id}:${summary.calibrated}:${summary.routePreference}`;
-    if (hash === lastAtlasListHash) return;
-    lastAtlasListHash = hash;
-
-    el.atlasList.innerHTML = '';
+  function rebuildAtlasList(sum) {
+    const hash = `${sum.activeTarget.id}:${sum.calibrated}:${sum.routePreference}`;
+    if (hash === lastHash) return;
+    lastHash = hash; el.aList.innerHTML = '';
     for (const lm of worldData.landmarks) {
       if (lm.id === 'outpost') continue;
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'atlas-item' + (summary.activeTarget.id === lm.id ? ' active' : '') + (lm.calibrated ? ' done' : '');
-      const zoneTag = lm.zone === 'sun' ? 'SUNWARD' : lm.zone === 'night' ? 'NIGHTWARD' : 'SEAM';
-      const statusText = lm.isFinalGate
-        ? summary.calibrated >= 5 ? 'READY' : `${summary.calibrated}/5`
-        : lm.calibrated ? 'CALIBRATED ✓' : 'UNSYNCED';
-      item.innerHTML = `
-        <div class="atlas-item-top">
-          <span class="atlas-dot" style="background:${lm.calibrated ? '#56f59a' : lm.color}"></span>
-          <span class="atlas-item-name">${lm.name}</span>
-          <span class="atlas-item-status">${statusText}</span>
-        </div>
-        <div class="atlas-item-sub">${zoneTag} · ${lm.rewardText}</div>
-      `;
-      item.addEventListener('click', () => {
-        if (callbacks.onSelectLandmark) callbacks.onSelectLandmark(lm.id);
-      });
-      el.atlasList.appendChild(item);
+      const btn = document.createElement('button'); btn.type = 'button';
+      btn.className = `atlas-item${sum.activeTarget.id === lm.id ? ' active' : ''}${lm.calibrated ? ' done' : ''}`;
+      const st = lm.isFinalGate ? (sum.calibrated >= 5 ? 'READY' : `${sum.calibrated}/5`) : (lm.calibrated ? 'CALIBRATED ✓' : 'UNSYNCED');
+      btn.innerHTML = `<div class="atlas-item-top"><span class="atlas-dot" style="background:${lm.calibrated ? '#56f59a' : lm.color}"></span><span class="atlas-item-name">${lm.name}</span><span class="atlas-item-status">${st}</span></div><div class="atlas-item-sub">${lm.zone.toUpperCase()} · ${lm.rewardText}</div>`;
+      btn.addEventListener('click', () => cb.onSelectLandmark && cb.onSelectLandmark(lm.id));
+      el.aList.appendChild(btn);
     }
-
-    for (const btn of el.prefButtons) {
-      btn.classList.toggle('active', btn.getAttribute('data-route-pref') === summary.routePreference);
-    }
+    el.prefs.forEach((b) => b.classList.toggle('active', b.getAttribute('data-route-pref') === sum.routePreference));
   }
 
-  function updateCompass(state, cameraYaw, summary) {
+  function updateCompass(state, camYaw, sum) {
     const pos = state.mode === 'rover' ? state.rover : state.player;
-    // Camera forward vector is (-sin(cameraYaw), -cos(cameraYaw)).
-    // Bearing 0 = North (-Z), +PI/2 = East (+X), -PI/2 = West (-X).
-    const lookBearing = Math.atan2(-Math.sin(cameraYaw), Math.cos(cameraYaw));
-    const fovRad = 1.45;
-    const markers = [];
-
-    const cardinals = [
-      { label: 'N', angle: 0, accent: true },
-      { label: 'NE', angle: Math.PI * 0.25 },
-      { label: 'E', angle: Math.PI * 0.5 },
-      { label: 'SE', angle: Math.PI * 0.75 },
-      { label: 'S', angle: Math.PI },
-      { label: 'SW', angle: -Math.PI * 0.75 },
-      { label: 'W', angle: -Math.PI * 0.5 },
-      { label: 'NW', angle: -Math.PI * 0.25 },
-    ];
-
-    for (const c of cardinals) {
-      const diff = wrapAngle(c.angle - lookBearing);
-      if (Math.abs(diff) <= fovRad * 0.52) {
-        const pct = 50 + (diff / fovRad) * 100;
-        markers.push(`<span class="compass-cardinal${c.accent ? ' north' : ''}" style="left:${pct.toFixed(1)}%">${c.label}</span>`);
-      }
-    }
-
-    // Sort active target first so overlapping bearings never collide on the compass bar.
+    const look = Math.atan2(-Math.sin(camYaw), Math.cos(camYaw)), fov = 1.45, out = [];
+    [['N', 0, 1], ['NE', 0.785], ['E', 1.571], ['SE', 2.356], ['S', 3.142], ['SW', -2.356], ['W', -1.571], ['NW', -0.785]].forEach(([lbl, a, n]) => {
+      const d = wrap(a - look);
+      if (Math.abs(d) <= fov * 0.5) out.push(`<span class="compass-cardinal${n ? ' north' : ''}" style="left:${(50 + (d / fov) * 100).toFixed(1)}%">${lbl}</span>`);
+    });
     const pins = [];
     for (const lm of worldData.landmarks) {
       if (lm.id === 'outpost') continue;
-      const dx = lm.x - pos.x;
-      const dz = lm.z - pos.z;
-      const angle = Math.atan2(dx, -dz);
-      const diff = wrapAngle(angle - lookBearing);
-      if (Math.abs(diff) <= fovRad * 0.48) {
-        const pct = 50 + (diff / fovRad) * 100;
-        const isActive = summary.activeTarget && summary.activeTarget.id === lm.id;
-        pins.push({ lm, pct, isActive, dist: Math.hypot(dx, dz) });
-      }
+      const dx = lm.x - pos.x, dz = lm.z - pos.z, d = wrap(Math.atan2(dx, -dz) - look);
+      if (Math.abs(d) <= fov * 0.48) pins.push({ lm, pct: 50 + (d / fov) * 100, act: sum.activeTarget?.id === lm.id, dist: Math.hypot(dx, dz) });
     }
-    pins.sort((a, b) => (b.isActive - a.isActive) || (a.dist - b.dist));
-    const placedPcts = [];
+    pins.sort((a, b) => (b.act - a.act) || (a.dist - b.dist));
+    const placed = [];
     for (const p of pins) {
-      const tooClose = placedPcts.some((prev) => Math.abs(prev - p.pct) < 16);
-      if (tooClose && !p.isActive) continue;
-      placedPcts.push(p.pct);
-      const col = p.lm.calibrated ? '#56f59a' : p.lm.color;
-      markers.push(
-        `<span class="compass-pin${p.isActive ? ' active' : ''}" style="left:${p.pct.toFixed(1)}%;--pin-color:${col}" title="${p.lm.name}">${p.isActive ? '◆' : '●'} ${p.lm.shortName}</span>`
-      );
+      if (placed.some((x) => Math.abs(x - p.pct) < 17) && !p.act) continue;
+      placed.push(p.pct);
+      out.push(`<span class="compass-pin${p.act ? ' active' : ''}" style="left:${p.pct.toFixed(1)}%;--pin-color:${p.lm.calibrated ? '#56f59a' : p.lm.color}">${p.act ? '◆' : '●'} ${p.lm.shortName}</span>`);
     }
-    el.compassTrack.innerHTML = markers.join('');
+    el.comp.innerHTML = out.join('');
   }
 
-  function update(state, summary, prompt, cameraYaw) {
-    // Active quest box
-    const isFinal = summary.calibrated >= 5;
-    el.questTitle.textContent = summary.completed
-      ? 'MERIDIAN SURVEY COMPLETE'
-      : isFinal
-        ? 'FINAL: ACTIVATE CONVERGENCE GATE'
-        : `TASK: ${summary.activeTarget.questTitle.toUpperCase()}`;
-    el.questTarget.textContent = `${summary.activeTarget.name}`;
-    el.questDist.textContent = `${summary.distanceToTarget}m`;
-    el.relayCount.textContent = `${summary.calibrated} / ${summary.totalRelays} RELAYS`;
-    el.discoveryStat.textContent = `SHRINES ${summary.shrinesFound}/${summary.totalShrines} · SHARDS ${summary.shardsFound}/${summary.totalShards}`;
-
-    // Relay progress pips
-    let dotsHtml = '';
-    for (let i = 0; i < 5; i++) {
-      dotsHtml += `<span class="relay-pip${i < summary.calibrated ? ' lit' : ''}"></span>`;
+  function update(state, sum, prompt, camYaw, mapRenderer, libration = 0) {
+    if (el.libPill) {
+      const deg = Math.round((libration / 48) * 18);
+      el.libPill.textContent = `SUN SHIFT ${deg > 0 ? `+${deg}` : deg}° [Z/C]`;
     }
-    el.relayDots.innerHTML = dotsHtml;
+    el.qTitle.textContent = sum.completed ? 'MERIDIAN SURVEY COMPLETE' : sum.calibrated >= 5 ? 'FINAL: CONVERGENCE GATE' : `TASK · ${sum.activeTarget.questTitle.toUpperCase()}`;
+    el.qTarget.textContent = sum.activeTarget.name;
+    el.qDist.textContent = `${sum.distanceToTarget}m`;
+    el.rCount.textContent = `${sum.calibrated} / 5 RELAYS`;
+    el.disc.textContent = `SHRINES ${sum.shrinesFound}/${sum.totalShrines} · SHARDS ${sum.shardsFound}/${sum.totalShards} · VENTS ${sum.ventsRidden}/${sum.totalVents}`;
+    el.rDots.innerHTML = Array.from({ length: 5 }, (_, i) => `<span class="relay-pip${i < sum.calibrated ? ' lit' : ''}"></span>`).join('');
 
-    // Biome pill over minimap
     const z = state.thermal.zone;
-    el.biomePill.textContent = z === 'sun' ? 'SUNWARD TERRACES' : z === 'night' ? 'NIGHTWARD FROST' : 'TWILIGHT SEAM';
-    el.biomePill.className = `biome-pill zone-${z}`;
+    el.biome.textContent = z === 'sun' ? 'SUNWARD TERRACES' : z === 'night' ? 'AURORA GLACIER' : 'TWILIGHT SEAM';
+    el.biome.className = `biome-pill zone-${z}`;
 
-    // Mode & speedometer & turbo
-    const isRover = state.mode === 'rover';
-    el.modeBadge.textContent = isRover ? 'STRIDER HOVER-ROVER' : 'ON FOOT · SURVEYOR';
-    el.modeBadge.className = `mode-badge ${isRover ? 'rover' : 'foot'}`;
-    el.modeSub.textContent = isRover ? '[E] EXIT ROVER · [SHIFT] TURBO' : '[E] BOARD NEARBY · [R] RECALL';
+    const m = state.mode;
+    el.mode.textContent = m === 'rover' ? 'SAIL-ROVER' : m === 'glider' ? 'THERMAL GLIDER' : 'ON FOOT';
+    el.mode.className = `mode-badge ${m}`;
+    el.spd.textContent = m === 'glider'
+      ? `${Math.round(state.player.speed * 2)} KM/H · ALT ${Math.max(0, Math.round(state.player.y))}m`
+      : `${Math.round(m === 'rover' ? Math.abs(state.rover.speed) * 1.95 : state.player.speed * 2.2)} KM/H`;
+    el.turbo.style.width = `${Math.max(0, Math.min(100, Math.round((state.rover.turbo / state.upgrades.turboCapacity) * 100)))}%`;
 
-    const kmh = Math.round(isRover ? Math.abs(state.rover.speed) * 1.95 : state.player.speed * 2.2);
-    el.speedVal.textContent = `${kmh} KM/H`;
-    const turboPct = Math.round((state.rover.turbo / state.upgrades.turboCapacity) * 100);
-    el.turboFill.style.width = `${Math.max(0, Math.min(100, turboPct))}%`;
+    el.tNeedle.style.left = `${(50 + (state.thermal.value / 100) * 48).toFixed(1)}%`;
+    if (state.thermal.inUpdraft) { el.tLabel.textContent = 'UPDRAFT LIFT · GAINING ALTITUDE'; el.tLabel.className = 'thermal-label overdrive'; }
+    else if (state.thermal.overdriveTimer > 0) { el.tLabel.textContent = `SEAM OVERDRIVE · ${state.thermal.overdriveTimer.toFixed(1)}s`; el.tLabel.className = 'thermal-label overdrive'; }
+    else if (state.thermal.value < -25) { el.tLabel.textContent = `SOLAR CHARGE ${Math.round(-state.thermal.value)}%`; el.tLabel.className = 'thermal-label sun'; }
+    else if (state.thermal.value > 25) { el.tLabel.textContent = `FROST CHARGE ${Math.round(state.thermal.value)}%`; el.tLabel.className = 'thermal-label night'; }
+    else { el.tLabel.textContent = 'SUN ◄─ SEAM BOOST ─► FROST'; el.tLabel.className = 'thermal-label seam'; }
 
-    // Dual-pole thermal gauge
-    const needlePct = 50 + (state.thermal.value / 100) * 48;
-    el.thermalNeedle.style.left = `${needlePct.toFixed(1)}%`;
-    if (state.thermal.overdriveTimer > 0) {
-      el.thermalLabel.textContent = `SEAM OVERDRIVE · ${state.thermal.overdriveTimer.toFixed(1)}s`;
-      el.thermalLabel.className = 'thermal-label overdrive';
-    } else if (state.thermal.value < -25) {
-      el.thermalLabel.textContent = `SOLAR CHARGE ${Math.round(-state.thermal.value)}% · CROSS SEAM FOR BOOST`;
-      el.thermalLabel.className = 'thermal-label sun';
-    } else if (state.thermal.value > 25) {
-      el.thermalLabel.textContent = `FROST CHARGE ${Math.round(state.thermal.value)}% · CROSS SEAM FOR BOOST`;
-      el.thermalLabel.className = 'thermal-label night';
-    } else {
-      el.thermalLabel.textContent = 'DUAL-POLE THERMAL EQUILIBRIUM';
-      el.thermalLabel.className = 'thermal-label seam';
-    }
+    const showPrompt = Boolean(prompt && !atlasOpen && !sum.completed);
+    el.pBtn.classList.toggle('hidden', !showPrompt);
+    if (showPrompt) { el.pKey.textContent = prompt.key; el.pTxt.textContent = prompt.label; }
 
-    // Contextual interaction button
-    if (prompt && !atlasOpen) {
-      el.interactBtn.classList.remove('hidden');
-      el.interactKey.textContent = prompt.key;
-      el.interactText.textContent = prompt.label;
-    } else {
-      el.interactBtn.classList.add('hidden');
-    }
+    el.npcBox.classList.toggle('hidden', !(sum.npcDialog && !atlasOpen));
+    if (sum.npcDialog && !atlasOpen) { el.npcName.textContent = `${sum.npcDialog.name} · ${sum.npcDialog.role}`; el.npcLine.textContent = `"${sum.npcDialog.line}"`; }
 
-    // Event toast banner
-    if (summary.toastTimer > 0 && summary.toastText) {
-      el.toast.textContent = summary.toastText;
-      el.toast.style.borderColor = summary.toastColor;
-      el.toast.classList.remove('hidden');
-    } else {
-      el.toast.classList.add('hidden');
-    }
+    const showToast = Boolean(sum.toastTimer > 0 && sum.toastText && !sum.completed);
+    el.toast.classList.toggle('hidden', !showToast);
+    if (showToast) { el.toast.textContent = sum.toastText; el.toast.style.borderColor = sum.toastColor; }
 
-    // Compass
-    updateCompass(state, cameraYaw, summary);
+    updateCompass(state, camYaw, sum);
 
-    // Atlas metadata & selectable landmark cards
     if (atlasOpen) {
-      rebuildAtlasList(summary);
-      const rDist = summary.route ? Math.round(summary.route.totalDistance) : summary.distanceToTarget;
-      const hops = summary.route ? summary.route.nodes.length : 2;
-      el.atlasRouteInfo.textContent = `ROUTE → ${summary.activeTarget.shortName} · ${rDist}m (${hops} NODES · ${summary.routePreference.toUpperCase()})`;
-      el.atlasSeed.textContent = `WORLD SEED #${worldData.seed}`;
-      el.atlasConn.textContent = worldData.connectivity.connected
-        ? `GRAPH VERIFIED: ${worldData.connectivity.totalNodes} NODES / ${worldData.connectivity.edgeCount} ROADS`
-        : 'GRAPH CHECK FAILED';
+      rebuildAtlasList(sum);
+      el.aInfo.textContent = `ROUTE → ${sum.activeTarget.shortName} · ${Math.round(sum.route ? sum.route.totalDistance : sum.distanceToTarget)}m (${sum.routePreference.toUpperCase()})`;
+      el.aSeed.textContent = `WORLD SEED #${worldData.seed}`;
+      el.aConn.textContent = worldData.connectivity.connected ? `GRAPH VERIFIED: ${worldData.connectivity.totalNodes} NODES / ${worldData.connectivity.edgeCount} ROADS` : 'GRAPH CHECK FAILED';
     }
 
-    // Victory completion summary modal
-    if (summary.completed && !victoryDismissed) {
-      el.victoryOverlay.classList.remove('hidden');
-      el.vicTime.textContent = formatTime(summary.completionTime ?? summary.elapsedTime);
-      el.vicFoot.textContent = `${Math.round(state.stats.footDist)}m`;
-      el.vicRover.textContent = `${Math.round(state.stats.roverDist)}m`;
-      el.vicDiscover.textContent = `${summary.shrinesFound}/${summary.totalShrines} Shrines · ${summary.shardsFound}/${summary.totalShards} Shards`;
-      el.vicSeed.textContent = `SEED #${worldData.seed}`;
-    } else {
-      el.victoryOverlay.classList.add('hidden');
+    const showVic = Boolean(sum.completed && !vicDismissed);
+    el.vOverlay.classList.toggle('hidden', !showVic);
+    if (showVic) {
+      el.vTime.textContent = fmt(sum.completionTime ?? sum.elapsedTime);
+      el.vFoot.textContent = `${Math.round(state.stats.footDist)}m`;
+      el.vRover.textContent = `${Math.round(state.stats.roverDist)}m`;
+      el.vGlider.textContent = `${Math.round(state.stats.gliderDist)}m`;
+      el.vDisc.textContent = `${sum.shrinesFound}/${sum.totalShrines} Shrines · ${sum.shardsFound}/${sum.totalShards} Shards · ${sum.ventsRidden}/${sum.totalVents} Vents`;
+      el.vSeed.textContent = `SEED #${worldData.seed}`;
+      if (mapRenderer && el.vAtlas) mapRenderer.renderAtlasTo(el.vAtlas, state, sum, true);
     }
   }
 
-  return {
-    update,
-    setAtlasOpen,
-    isAtlasOpen: () => atlasOpen,
-    setHeroCompact(compact) {
-      el.heroStrip.classList.toggle('compact', compact);
-    },
-    resetVictoryDismissed() {
-      victoryDismissed = false;
-    },
-  };
+  return { update, setAtlasOpen, isAtlasOpen: () => atlasOpen, resetVictoryDismissed() { vicDismissed = false; } };
 }

@@ -1,387 +1,150 @@
-// Synchronized real-time dual-biome contour minimap & interactive full-world route-planning Atlas.
-// Samples the exact terrain.js elevation and seamX function so the map matches the 3D world 1:1.
-
-import { ROAD_EDGES, ROAD_NODES, WATER_LEVEL, WORLD_HALF, WORLD_SIZE } from './config.js';
+// Synchronized circular dual-biome contour minimap, interactive full-world Atlas & completion-card map.
+import { ROAD_EDGES, ROAD_NODES, THERMAL_VENTS, WATER_LEVEL, WORLD_HALF, WORLD_SIZE } from './config.js';
 
 export function createMapRenderer(terrain, worldData, minimapCanvas, atlasCanvas, onSelectLandmark) {
-  const miniCtx = minimapCanvas.getContext('2d');
-  const atlasCtx = atlasCanvas.getContext('2d');
-  const nodeMap = new Map(ROAD_NODES.map((n) => [n.id, n]));
-
-  // Pre-bake a crisp 300x300 dual-biome topographic relief + contour-line texture directly from terrain.js.
-  const bakeSize = 300;
-  const bakeCanvas = document.createElement('canvas');
-  bakeCanvas.width = bakeSize;
-  bakeCanvas.height = bakeSize;
-  const bCtx = bakeCanvas.getContext('2d');
-  const imgData = bCtx.createImageData(bakeSize, bakeSize);
-  const data = imgData.data;
+  const miniCtx = minimapCanvas.getContext('2d'), nodeMap = new Map(ROAD_NODES.map((n) => [n.id, n]));
+  const bakeSize = 300, bakeCanvas = document.createElement('canvas');
+  bakeCanvas.width = bakeCanvas.height = bakeSize;
+  const bCtx = bakeCanvas.getContext('2d'), img = bCtx.createImageData(bakeSize, bakeSize), d = img.data;
 
   for (let py = 0; py < bakeSize; py++) {
     const wz = ((py / (bakeSize - 1)) - 0.5) * WORLD_SIZE;
     for (let px = 0; px < bakeSize; px++) {
-      const wx = ((px / (bakeSize - 1)) - 0.5) * WORLD_SIZE;
-      const h = terrain.groundHeight(wx, wz);
-      const idx = (py * bakeSize + px) * 4;
-
+      const wx = ((px / (bakeSize - 1)) - 0.5) * WORLD_SIZE, h = terrain.groundHeight(wx, wz), i = (py * bakeSize + px) * 4;
       if (h < WATER_LEVEL) {
-        const isSun = wx < terrain.seamX(wz);
-        data[idx] = isSun ? 186 : 24;
-        data[idx + 1] = isSun ? 104 : 112;
-        data[idx + 2] = isSun ? 46 : 158;
-        data[idx + 3] = 255;
+        const s = wx < terrain.seamX(wz);
+        d[i] = s ? 196 : 26; d[i + 1] = s ? 116 : 124; d[i + 2] = s ? 52 : 172; d[i + 3] = 255;
       } else {
         const [r, g, b] = terrain.terrainColor(wx, wz, h, 0.14);
-        // Subtle topographic contour lines every 6 meters for genuine cartographic polish.
-        const contour = Math.abs(((h % 6) + 6) % 6 - 3) > 2.74 ? 0.78 : 1.0;
-        data[idx] = Math.min(255, Math.round(r * 255 * contour));
-        data[idx + 1] = Math.min(255, Math.round(g * 255 * contour));
-        data[idx + 2] = Math.min(255, Math.round(b * 255 * contour));
-        data[idx + 3] = 255;
+        const c = (Math.abs(((h % 6) + 6) % 6 - 3) > 2.74 ? 0.8 : 1) * 268;
+        d[i] = Math.min(255, Math.round(r * c)); d[i + 1] = Math.min(255, Math.round(g * c)); d[i + 2] = Math.min(255, Math.round(b * c)); d[i + 3] = 255;
       }
     }
   }
-  bCtx.putImageData(imgData, 0, 0);
+  bCtx.putImageData(img, 0, 0);
 
-  // Paint the glowing terminator seam meridian curve and road network onto the baked map.
-  const worldToBake = (wx, wz) => [
-    ((wx + WORLD_HALF) / WORLD_SIZE) * bakeSize,
-    ((wz + WORLD_HALF) / WORLD_SIZE) * bakeSize,
-  ];
-
-  // Subtle road network lines.
-  bCtx.save();
-  bCtx.lineCap = 'round';
-  for (const edge of ROAD_EDGES) {
-    const a = nodeMap.get(edge.a);
-    const b = nodeMap.get(edge.b);
-    const [ax, ay] = worldToBake(a.x, a.z);
-    const [bx, by] = worldToBake(b.x, b.z);
-    bCtx.strokeStyle = edge.kind === 'bridge' ? 'rgba(255, 224, 130, 0.92)' : 'rgba(230, 236, 248, 0.42)';
-    bCtx.lineWidth = edge.kind === 'bridge' ? 3.2 : 1.9;
-    bCtx.beginPath();
-    bCtx.moveTo(ax, ay);
-    bCtx.lineTo(bx, by);
-    bCtx.stroke();
+  const w2b = (wx, wz) => [((wx + WORLD_HALF) / WORLD_SIZE) * bakeSize, ((wz + WORLD_HALF) / WORLD_SIZE) * bakeSize];
+  bCtx.save(); bCtx.lineCap = 'round';
+  for (const e of ROAD_EDGES) {
+    const a = nodeMap.get(e.a), b = nodeMap.get(e.b), [ax, ay] = w2b(a.x, a.z), [bx, by] = w2b(b.x, b.z);
+    bCtx.strokeStyle = e.kind === 'bridge' ? 'rgba(255,226,132,.94)' : 'rgba(235,240,250,.48)';
+    bCtx.lineWidth = e.kind === 'bridge' ? 3.2 : 1.9;
+    bCtx.beginPath(); bCtx.moveTo(ax, ay); bCtx.lineTo(bx, by); bCtx.stroke();
   }
+  bCtx.strokeStyle = 'rgba(255,248,206,.82)'; bCtx.lineWidth = 1.6; bCtx.setLineDash([5, 4]); bCtx.beginPath();
+  for (let z = -WORLD_HALF; z <= WORLD_HALF; z += 20) { const [sx, sy] = w2b(terrain.seamX(z), z); z === -WORLD_HALF ? bCtx.moveTo(sx, sy) : bCtx.lineTo(sx, sy); }
+  bCtx.stroke(); bCtx.restore();
 
-  // Terminator seam dashed glowing line.
-  bCtx.strokeStyle = 'rgba(255, 246, 200, 0.78)';
-  bCtx.lineWidth = 1.6;
-  bCtx.setLineDash([5, 4]);
-  bCtx.beginPath();
-  for (let z = -WORLD_HALF; z <= WORLD_HALF; z += 20) {
-    const [sx, sy] = worldToBake(terrain.seamX(z), z);
-    if (z === -WORLD_HALF) bCtx.moveTo(sx, sy);
-    else bCtx.lineTo(sx, sy);
-  }
-  bCtx.stroke();
-  bCtx.restore();
-
-  function drawLandmarkGlyph(ctx, x, y, lm, isActive, large = false) {
-    const r = large ? 8.5 : 5.2;
-    ctx.save();
-    ctx.translate(x, y);
-
-    if (isActive) {
-      ctx.strokeStyle = '#ffe580';
-      ctx.lineWidth = large ? 2.4 : 1.8;
-      ctx.beginPath();
-      ctx.arc(0, 0, r + (large ? 5 : 3.2), 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = lm.calibrated ? '#56f59a' : lm.color;
-    ctx.strokeStyle = '#0c1320';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    if (lm.isFinalGate) {
-      ctx.moveTo(0, -r * 1.25);
-      ctx.lineTo(r * 1.15, 0);
-      ctx.lineTo(0, r * 1.25);
-      ctx.lineTo(-r * 1.15, 0);
-      ctx.closePath();
-    } else if (lm.id === 'outpost') {
-      ctx.rect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
-    } else {
-      ctx.arc(0, 0, r, 0, Math.PI * 2);
-    }
-    ctx.fill();
-    ctx.stroke();
-
-    if (lm.calibrated && large) {
-      ctx.strokeStyle = '#062014';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(-3.5, 0);
-      ctx.lineTo(-0.8, 3);
-      ctx.lineTo(4.2, -3);
-      ctx.stroke();
-    }
+  function drawPin(ctx, x, y, lm, act, big) {
+    const r = big ? 7.8 : 4.8; ctx.save(); ctx.translate(x, y);
+    if (act) { ctx.strokeStyle = '#ffe580'; ctx.lineWidth = big ? 2.4 : 1.8; ctx.beginPath(); ctx.arc(0, 0, r + (big ? 4.5 : 3), 0, 6.283); ctx.stroke(); }
+    ctx.fillStyle = lm.calibrated ? '#56f59a' : lm.color; ctx.strokeStyle = '#0c1320'; ctx.lineWidth = 1.5; ctx.beginPath();
+    if (lm.isFinalGate) { ctx.moveTo(0, -r * 1.25); ctx.lineTo(r * 1.15, 0); ctx.lineTo(0, r * 1.25); ctx.lineTo(-r * 1.15, 0); ctx.closePath(); }
+    else if (lm.id === 'outpost') ctx.rect(-r * 0.85, -r * 0.85, r * 1.7, r * 1.7);
+    else ctx.arc(0, 0, r, 0, 6.283);
+    ctx.fill(); ctx.stroke();
+    if (lm.calibrated && big) { ctx.strokeStyle = '#062014'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-3.2, 0); ctx.lineTo(-0.7, 2.7); ctx.lineTo(3.8, -2.8); ctx.stroke(); }
     ctx.restore();
   }
 
-  function drawPlayerArrow(ctx, x, y, yaw, isRover, scale = 1) {
-    ctx.save();
-    ctx.translate(x, y);
-    // In world coords, forward is (+sin(yaw), +cos(yaw)), while on canvas +Y is south (+Z).
-    const angle = Math.atan2(Math.cos(yaw), Math.sin(yaw));
-    ctx.rotate(angle);
-    ctx.fillStyle = isRover ? '#45f0ff' : '#ffffff';
-    ctx.strokeStyle = '#09101d';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(9 * scale, 0);
-    ctx.lineTo(-6 * scale, -5.5 * scale);
-    ctx.lineTo(-3.2 * scale, 0);
-    ctx.lineTo(-6 * scale, 5.5 * scale);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  function drawArrow(ctx, x, y, yaw, mode, sc = 1) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(Math.cos(yaw), Math.sin(yaw)));
+    ctx.fillStyle = mode === 'rover' ? '#45f0ff' : mode === 'glider' ? '#ffe47a' : '#fff'; ctx.strokeStyle = '#09101d'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(8.5 * sc, 0); ctx.lineTo(-5.8 * sc, -5.2 * sc); ctx.lineTo(-3 * sc, 0); ctx.lineTo(-5.8 * sc, 5.2 * sc); ctx.closePath();
+    ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+
+  function renderMinimap(state, sum) {
+    const w = minimapCanvas.width, cx = w * 0.5, rad = w * 0.48, pos = state.mode === 'rover' ? state.rover : state.player, sc = w / 780;
+    const toM = (wx, wz) => [cx + (wx - pos.x) * sc, cx + (wz - pos.z) * sc];
+    miniCtx.clearRect(0, 0, w, w); miniCtx.save();
+    miniCtx.beginPath(); miniCtx.arc(cx, cx, rad, 0, 6.283); miniCtx.clip();
+    miniCtx.fillStyle = '#0b1220'; miniCtx.fillRect(0, 0, w, w);
+    const [tx, ty] = toM(-WORLD_HALF, -WORLD_HALF); miniCtx.drawImage(bakeCanvas, tx, ty, WORLD_SIZE * sc, WORLD_SIZE * sc);
+    miniCtx.strokeStyle = 'rgba(255,255,255,.16)'; miniCtx.lineWidth = 1; miniCtx.beginPath(); miniCtx.arc(cx, cx, rad * 0.52, 0, 6.283); miniCtx.stroke();
+
+    if (sum.route?.samples.length > 1) {
+      miniCtx.save(); miniCtx.strokeStyle = '#ffd55e'; miniCtx.lineWidth = 3.2; miniCtx.lineCap = miniCtx.lineJoin = 'round';
+      miniCtx.shadowColor = '#ffa826'; miniCtx.shadowBlur = 7; miniCtx.beginPath();
+      sum.route.samples.forEach((p, i) => { const [mx, my] = toM(p.x, p.z); i ? miniCtx.lineTo(mx, my) : miniCtx.moveTo(mx, my); });
+      miniCtx.stroke(); miniCtx.restore();
+    }
+    for (const v of THERMAL_VENTS) {
+      const [vx, vy] = toM(v.x, v.z); miniCtx.strokeStyle = v.zone === 'sun' ? 'rgba(255,204,84,.75)' : 'rgba(90,242,255,.75)';
+      miniCtx.lineWidth = 1.4; miniCtx.beginPath(); miniCtx.arc(vx, vy, 3.6, 0, 6.283); miniCtx.stroke();
+    }
+    for (const lm of worldData.landmarks) {
+      let [lx, ly] = toM(lm.x, lm.z), act = sum.activeTarget?.id === lm.id, dd = Math.hypot(lx - cx, ly - cx);
+      if (dd > rad - 10) { if (!act) continue; lx = cx + ((lx - cx) / dd) * (rad - 10); ly = cx + ((ly - cx) / dd) * (rad - 10); }
+      drawPin(miniCtx, lx, ly, lm, act, false);
+    }
+    if (state.mode !== 'rover') {
+      const [rx, ry] = toM(state.rover.x, state.rover.z);
+      miniCtx.fillStyle = '#45f0ff'; miniCtx.strokeStyle = '#09111f'; miniCtx.lineWidth = 1.4; miniCtx.fillRect(rx - 4, ry - 4, 8, 8); miniCtx.strokeRect(rx - 4, ry - 4, 8, 8);
+    }
+    drawArrow(miniCtx, cx, cx, pos.yaw, state.mode, 1); miniCtx.restore();
+
+    miniCtx.lineWidth = 3.2; miniCtx.strokeStyle = '#ffbe47'; miniCtx.beginPath(); miniCtx.arc(cx, cx, rad, Math.PI * 0.5, Math.PI * 1.5); miniCtx.stroke();
+    miniCtx.strokeStyle = '#45f0ff'; miniCtx.beginPath(); miniCtx.arc(cx, cx, rad, -Math.PI * 0.5, Math.PI * 0.5); miniCtx.stroke();
+    miniCtx.fillStyle = '#0c1322'; miniCtx.beginPath(); miniCtx.arc(cx, 10, 9.5, 0, 6.283); miniCtx.fill();
+    miniCtx.strokeStyle = '#ffcf66'; miniCtx.lineWidth = 1.5; miniCtx.stroke();
+    miniCtx.fillStyle = '#ffde82'; miniCtx.font = '900 10px system-ui,sans-serif'; miniCtx.textAlign = 'center'; miniCtx.fillText('N', cx, 13.5);
+  }
+
+  function renderAtlasTo(cv, state, sum, compact = false) {
+    const ctx = cv.getContext('2d'), w = cv.width, pad = compact ? 10 : 16, mw = w - pad * 2;
+    const toA = (wx, wz) => [pad + ((wx + WORLD_HALF) / WORLD_SIZE) * mw, pad + ((wz + WORLD_HALF) / WORLD_SIZE) * mw];
+    ctx.clearRect(0, 0, w, w); ctx.fillStyle = '#0a101c'; ctx.fillRect(0, 0, w, w); ctx.drawImage(bakeCanvas, pad, pad, mw, mw);
+
+    ctx.save(); ctx.font = compact ? '800 9px system-ui,sans-serif' : '800 10.5px system-ui,sans-serif';
+    const bL = compact ? 120 : 212, bR = compact ? 132 : 226;
+    ctx.fillStyle = 'rgba(10,16,28,.86)'; ctx.fillRect(pad + 6, pad + 6, bL, 18); ctx.fillRect(w - pad - bR - 6, pad + 6, bR, 18);
+    ctx.fillStyle = '#ffd57a'; ctx.textAlign = 'left'; ctx.fillText(compact ? 'SUNWARD TERRACES' : 'SUNWARD TERRACES · SOLAR HEAT', pad + 11, pad + 18);
+    ctx.fillStyle = '#7bf2ff'; ctx.textAlign = 'right'; ctx.fillText(compact ? 'AURORA GLACIER' : 'AURORA FROST · NIGHTWARD GLACIER', w - pad - 11, pad + 18);
     ctx.restore();
-  }
 
-  // Render real-time corner minimap showing surrounding 760m window centered on player.
-  function renderMinimap(state, summary) {
-    const w = minimapCanvas.width;
-    const h = minimapCanvas.height;
-    const pos = state.mode === 'rover' ? state.rover : state.player;
-    const viewSpan = 820; // generous 820m tactical window so route + multiple landmarks are visible!
-    const scale = w / viewSpan;
-
-    const toMini = (wx, wz) => [
-      w * 0.5 + (wx - pos.x) * scale,
-      h * 0.5 + (wz - pos.z) * scale,
-    ];
-
-    miniCtx.clearRect(0, 0, w, h);
-    miniCtx.fillStyle = '#0c1322';
-    miniCtx.fillRect(0, 0, w, h);
-
-    // Draw scaled portion of pre-baked topographic map.
-    const [topLeftX, topLeftY] = toMini(-WORLD_HALF, -WORLD_HALF);
-    miniCtx.drawImage(bakeCanvas, topLeftX, topLeftY, WORLD_SIZE * scale, WORLD_SIZE * scale);
-
-    // Subtle radar grid rings.
-    miniCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-    miniCtx.lineWidth = 1;
-    miniCtx.beginPath();
-    miniCtx.arc(w * 0.5, h * 0.5, w * 0.25, 0, Math.PI * 2);
-    miniCtx.arc(w * 0.5, h * 0.5, w * 0.44, 0, Math.PI * 2);
-    miniCtx.stroke();
-
-    // Draw glowing active navigation route polyline!
-    if (summary.route && summary.route.samples.length > 1) {
-      miniCtx.save();
-      miniCtx.strokeStyle = '#ffd257';
-      miniCtx.lineWidth = 3.2;
-      miniCtx.lineJoin = 'round';
-      miniCtx.lineCap = 'round';
-      miniCtx.shadowColor = '#ffb72b';
-      miniCtx.shadowBlur = 7;
-      miniCtx.beginPath();
-      summary.route.samples.forEach((pt, idx) => {
-        const [mx, my] = toMini(pt.x, pt.z);
-        if (idx === 0) miniCtx.moveTo(mx, my);
-        else miniCtx.lineTo(mx, my);
-      });
-      miniCtx.stroke();
-      miniCtx.restore();
-    }
-
-    // Draw shards & discovered shrines.
-    for (const sh of worldData.shards) {
-      if (sh.collected) continue;
-      const [sx, sy] = toMini(sh.x, sh.z);
-      if (sx < -4 || sx > w + 4 || sy < -4 || sy > h + 4) continue;
-      miniCtx.fillStyle = sh.zone === 'sun' ? '#ffd366' : '#6cf5ff';
-      miniCtx.fillRect(sx - 1.5, sy - 1.5, 3, 3);
-    }
-
-    // Draw all landmarks (clamping active target beacon to rim if off-edge).
+    const gate = worldData.landmarks.find((l) => l.isFinalGate), [gx, gy] = toA(gate.x, gate.z);
     for (const lm of worldData.landmarks) {
-      let [lx, ly] = toMini(lm.x, lm.z);
-      const isActive = summary.activeTarget && summary.activeTarget.id === lm.id;
-      const inView = lx >= 8 && lx <= w - 8 && ly >= 8 && ly <= h - 8;
-      if (!inView && !isActive) continue;
-      if (!inView && isActive) {
-        const dx = lx - w * 0.5;
-        const dy = ly - h * 0.5;
-        const mag = Math.hypot(dx, dy) || 1;
-        lx = w * 0.5 + (dx / mag) * (w * 0.45);
-        ly = h * 0.5 + (dy / mag) * (h * 0.45);
-      }
-      drawLandmarkGlyph(miniCtx, lx, ly, lm, isActive, false);
+      if (!lm.calibratable || !lm.calibrated) continue;
+      const [lx, ly] = toA(lm.x, lm.z);
+      ctx.save(); ctx.strokeStyle = lm.zone === 'sun' ? 'rgba(255,204,88,.82)' : 'rgba(84,244,255,.82)';
+      ctx.lineWidth = compact ? 2.2 : 2.6; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(gx, gy); ctx.stroke(); ctx.restore();
     }
-
-    // Draw parked Hover-Rover icon when explorer is on foot.
-    if (state.mode === 'foot') {
-      const [rx, ry] = toMini(state.rover.x, state.rover.z);
-      miniCtx.save();
-      miniCtx.fillStyle = '#45f0ff';
-      miniCtx.strokeStyle = '#09111f';
-      miniCtx.lineWidth = 1.5;
-      miniCtx.fillRect(rx - 4, ry - 4, 8, 8);
-      miniCtx.strokeRect(rx - 4, ry - 4, 8, 8);
-      miniCtx.restore();
+    if (sum.route?.samples.length > 1) {
+      ctx.save(); ctx.strokeStyle = '#ffcf52'; ctx.lineWidth = compact ? 3.2 : 4.2; ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.shadowColor = '#ffa62b'; ctx.shadowBlur = 9; ctx.beginPath();
+      sum.route.samples.forEach((p, i) => { const [ax, ay] = toA(p.x, p.z); i ? ctx.lineTo(ax, ay) : ctx.moveTo(ax, ay); });
+      ctx.stroke(); ctx.restore();
     }
+    for (const sh of worldData.shrines) { const [sx, sy] = toA(sh.x, sh.z); ctx.save(); ctx.translate(sx, sy); ctx.rotate(0.785); ctx.fillStyle = sh.discovered ? '#63f5ff' : 'rgba(255,255,255,.3)'; ctx.fillRect(-3, -3, 6, 6); ctx.restore(); }
+    for (const sh of worldData.shards) { if (sh.collected) continue; const [sx, sy] = toA(sh.x, sh.z); ctx.fillStyle = sh.zone === 'sun' ? '#ffda78' : '#73f5ff'; ctx.beginPath(); ctx.arc(sx, sy, 2, 0, 6.283); ctx.fill(); }
 
-    // Draw player directional arrow in center.
-    drawPlayerArrow(miniCtx, w * 0.5, h * 0.5, pos.yaw, state.mode === 'rover', 1.0);
-
-    // Compass North indicator pill.
-    miniCtx.fillStyle = 'rgba(10, 16, 28, 0.82)';
-    miniCtx.fillRect(w * 0.5 - 11, 4, 22, 14);
-    miniCtx.fillStyle = '#ffd978';
-    miniCtx.font = 'bold 10px system-ui, sans-serif';
-    miniCtx.textAlign = 'center';
-    miniCtx.fillText('N', w * 0.5, 14);
-  }
-
-  // Render full interactive 1400m x 1400m tactical Atlas overlay with clickable landmarks & route preview.
-  function renderAtlas(state, summary) {
-    const w = atlasCanvas.width;
-    const h = atlasCanvas.height;
-    const pad = 16;
-    const mapW = w - pad * 2;
-    const mapH = h - pad * 2;
-    const toAtlas = (wx, wz) => [
-      pad + ((wx + WORLD_HALF) / WORLD_SIZE) * mapW,
-      pad + ((wz + WORLD_HALF) / WORLD_SIZE) * mapH,
-    ];
-
-    atlasCtx.clearRect(0, 0, w, h);
-    atlasCtx.fillStyle = '#0a101c';
-    atlasCtx.fillRect(0, 0, w, h);
-    atlasCtx.drawImage(bakeCanvas, pad, pad, mapW, mapH);
-
-    // Biome banner pills on left/right halves with crisp dark backing for 100% legibility.
-    atlasCtx.save();
-    atlasCtx.font = '800 10.5px system-ui, sans-serif';
-    atlasCtx.fillStyle = 'rgba(10, 16, 28, 0.86)';
-    atlasCtx.fillRect(pad + 8, pad + 8, 212, 20);
-    atlasCtx.fillRect(w - pad - 234, pad + 8, 226, 20);
-    atlasCtx.fillStyle = '#ffd57a';
-    atlasCtx.textAlign = 'left';
-    atlasCtx.fillText('SUNWARD TERRACES · SOLAR HEAT', pad + 15, pad + 21.5);
-    atlasCtx.fillStyle = '#7bf2ff';
-    atlasCtx.textAlign = 'right';
-    atlasCtx.fillText('AURORA FROST · NIGHTWARD GLACIER', w - pad - 15, pad + 21.5);
-    atlasCtx.restore();
-
-    // Subtle coordinate graticule.
-    atlasCtx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
-    atlasCtx.lineWidth = 1;
-    for (let i = 1; i < 4; i++) {
-      const gx = pad + (mapW * i) / 4;
-      const gy = pad + (mapH * i) / 4;
-      atlasCtx.beginPath();
-      atlasCtx.moveTo(gx, pad);
-      atlasCtx.lineTo(gx, h - pad);
-      atlasCtx.moveTo(pad, gy);
-      atlasCtx.lineTo(w - pad, gy);
-      atlasCtx.stroke();
-    }
-
-    // Active planned route with high-visibility glow + directional ticks.
-    if (summary.route && summary.route.samples.length > 1) {
-      atlasCtx.save();
-      atlasCtx.strokeStyle = '#ffcf52';
-      atlasCtx.lineWidth = 4.2;
-      atlasCtx.lineCap = 'round';
-      atlasCtx.lineJoin = 'round';
-      atlasCtx.shadowColor = '#ffa62b';
-      atlasCtx.shadowBlur = 10;
-      atlasCtx.beginPath();
-      summary.route.samples.forEach((pt, idx) => {
-        const [ax, ay] = toAtlas(pt.x, pt.z);
-        if (idx === 0) atlasCtx.moveTo(ax, ay);
-        else atlasCtx.lineTo(ax, ay);
-      });
-      atlasCtx.stroke();
-      atlasCtx.restore();
-    }
-
-    // Draw Shrines (hollow diamonds if undiscovered, cyan filled if discovered).
-    for (const sh of worldData.shrines) {
-      const [sx, sy] = toAtlas(sh.x, sh.z);
-      atlasCtx.save();
-      atlasCtx.translate(sx, sy);
-      atlasCtx.rotate(Math.PI / 4);
-      atlasCtx.fillStyle = sh.discovered ? '#63f5ff' : 'rgba(255,255,255,0.28)';
-      atlasCtx.strokeStyle = '#0c1322';
-      atlasCtx.lineWidth = 1.2;
-      atlasCtx.fillRect(-3.5, -3.5, 7, 7);
-      atlasCtx.strokeRect(-3.5, -3.5, 7, 7);
-      atlasCtx.restore();
-    }
-
-    // Draw Shards.
-    for (const sh of worldData.shards) {
-      if (sh.collected) continue;
-      const [sx, sy] = toAtlas(sh.x, sh.z);
-      atlasCtx.fillStyle = sh.zone === 'sun' ? '#ffda78' : '#73f5ff';
-      atlasCtx.beginPath();
-      atlasCtx.arc(sx, sy, 2.3, 0, Math.PI * 2);
-      atlasCtx.fill();
-    }
-
-    // Draw all monumental landmarks with crisp legible labels.
-    atlasCtx.font = '700 11px system-ui, sans-serif';
-    atlasCtx.textAlign = 'center';
+    const cNames = { outpost: 'OUTPOST', viaduct: 'VIADUCT', conservatory: 'DOME', prism_arch: 'PRISM', helio_tower: 'HELIO', zenith_dish: 'ZENITH', convergence: 'CONVERGENCE' };
+    ctx.font = compact ? '800 8.5px system-ui,sans-serif' : '700 11px system-ui,sans-serif'; ctx.textAlign = 'center';
     for (const lm of worldData.landmarks) {
-      const [lx, ly] = toAtlas(lm.x, lm.z);
-      const isActive = summary.activeTarget && summary.activeTarget.id === lm.id;
-      drawLandmarkGlyph(atlasCtx, lx, ly, lm, isActive, true);
-
-      const label = lm.shortName + (lm.calibrated ? ' ✓' : '');
-      const tw = atlasCtx.measureText(label).width + 10;
-      const lyOff = lm.id === 'convergence' ? 22 : -15;
-      atlasCtx.fillStyle = isActive ? 'rgba(255, 200, 72, 0.94)' : 'rgba(10, 17, 30, 0.84)';
-      atlasCtx.fillRect(lx - tw * 0.5, ly + lyOff - 10, tw, 15);
-      atlasCtx.fillStyle = isActive ? '#0a101b' : '#f2f5fb';
-      atlasCtx.fillText(label, lx, ly + lyOff + 1);
+      const [lx, ly] = toA(lm.x, lm.z), act = sum.activeTarget?.id === lm.id;
+      drawPin(ctx, lx, ly, lm, act, !compact);
+      const lbl = (compact ? (cNames[lm.id] || lm.shortName) : lm.shortName) + (lm.calibrated ? ' ✓' : ''), tw = ctx.measureText(lbl).width + (compact ? 6 : 8);
+      let ox = 0, oy = compact ? -12 : -15;
+      if (compact) {
+        if (lm.id === 'convergence') oy = -13; else if (lm.id === 'viaduct' || lm.id === 'outpost') oy = 17;
+        else if (lm.id === 'conservatory' || lm.id === 'helio_tower') ox = -16; else if (lm.id === 'prism_arch' || lm.id === 'zenith_dish') ox = 16;
+      } else if (lm.id === 'convergence') oy = 22;
+      ctx.fillStyle = act ? 'rgba(255,200,72,.94)' : 'rgba(10,17,30,.88)'; ctx.fillRect(lx + ox - tw * 0.5, ly + oy - 8.5, tw, compact ? 12.5 : 14);
+      ctx.fillStyle = act ? '#0a101b' : '#f2f5fb'; ctx.fillText(lbl, lx + ox, ly + oy + 1);
     }
-
-    // Draw Rover & Player markers.
-    const [rx, ry] = toAtlas(state.rover.x, state.rover.z);
-    if (state.mode === 'foot') {
-      atlasCtx.fillStyle = '#45f0ff';
-      atlasCtx.strokeStyle = '#0a101c';
-      atlasCtx.lineWidth = 1.6;
-      atlasCtx.fillRect(rx - 5, ry - 5, 10, 10);
-      atlasCtx.strokeRect(rx - 5, ry - 5, 10, 10);
-    }
-    const pos = state.mode === 'rover' ? state.rover : state.player;
-    const [px, py] = toAtlas(pos.x, pos.z);
-    drawPlayerArrow(atlasCtx, px, py, pos.yaw, state.mode === 'rover', 1.25);
+    const pos = state.mode === 'rover' ? state.rover : state.player, [px, py] = toA(pos.x, pos.z);
+    drawArrow(ctx, px, py, pos.yaw, state.mode, compact ? 1 : 1.25);
   }
 
-  // Click on Atlas canvas to immediately set active 3D waypoint to nearest landmark.
   atlasCanvas.addEventListener('click', (ev) => {
-    const rect = atlasCanvas.getBoundingClientRect();
-    const cx = ((ev.clientX - rect.left) / rect.width) * atlasCanvas.width;
-    const cy = ((ev.clientY - rect.top) / rect.height) * atlasCanvas.height;
-    const pad = 16;
-    const mapW = atlasCanvas.width - pad * 2;
-    const mapH = atlasCanvas.height - pad * 2;
-    const wx = ((cx - pad) / mapW) * WORLD_SIZE - WORLD_HALF;
-    const wz = ((cy - pad) / mapH) * WORLD_SIZE - WORLD_HALF;
-
-    let best = null;
-    let bestDist = 115;
-    for (const lm of worldData.landmarks) {
-      const d = Math.hypot(lm.x - wx, lm.z - wz);
-      if (d < bestDist) {
-        bestDist = d;
-        best = lm;
-      }
-    }
+    const r = atlasCanvas.getBoundingClientRect(), pad = 16;
+    const wx = ((((ev.clientX - r.left) / r.width) * atlasCanvas.width - pad) / (atlasCanvas.width - pad * 2)) * WORLD_SIZE - WORLD_HALF;
+    const wz = ((((ev.clientY - r.top) / r.height) * atlasCanvas.height - pad) / (atlasCanvas.height - pad * 2)) * WORLD_SIZE - WORLD_HALF;
+    let best = null, bd = 115;
+    for (const lm of worldData.landmarks) { const dd = Math.hypot(lm.x - wx, lm.z - wz); if (dd < bd) { bd = dd; best = lm; } }
     if (best && onSelectLandmark) onSelectLandmark(best.id);
   });
 
-  return {
-    renderMinimap,
-    renderAtlas,
-  };
+  return { renderMinimap, renderAtlas: (s, sum) => renderAtlasTo(atlasCanvas, s, sum, false), renderAtlasTo };
 }

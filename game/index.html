@@ -17,80 +17,68 @@
   <canvas id="viewport"></canvas>
 
   <div class="hud-layer">
-    <div id="hero-strip" class="hero-strip">
-      <div class="hero-title">MERIDIAN ZERO</div>
-      <div class="hero-tagline">DRIVE THE TERMINATOR SEAM · SUNWARD SANDSTONE &amp; AURORA FROST</div>
-    </div>
-
     <div class="compass-bar">
       <div id="compass-track" class="compass-track"></div>
       <div class="compass-center-tick"></div>
     </div>
 
     <aside class="quest-panel">
-      <div id="quest-title" class="quest-kicker">TASK: CALIBRATE VIADUCT RELAY</div>
+      <div id="quest-title" class="quest-kicker">TASK · CALIBRATE VIADUCT RELAY</div>
       <div class="quest-row">
         <span id="quest-target" class="quest-target">Basalt Viaduct Bridge</span>
-        <span id="quest-dist" class="quest-dist">212m</span>
+        <span id="quest-dist" class="quest-dist">192m</span>
       </div>
       <div class="relay-row">
         <div id="relay-dots" class="relay-dots"></div>
         <span id="relay-count" class="relay-count">0 / 5 RELAYS</span>
       </div>
-      <div id="discovery-stat" class="discovery-stat">SHRINES 0/8 · SHARDS 0/18</div>
+      <div id="discovery-stat" class="discovery-stat">SHRINES 0/8 · SHARDS 0/18 · VENTS 0/6</div>
     </aside>
 
-    <aside class="minimap-card">
-      <div class="minimap-header">
+    <aside class="minimap-wrap">
+      <canvas id="minimap-canvas" width="196" height="196"></canvas>
+      <div class="minimap-footer">
         <span id="biome-pill" class="biome-pill zone-seam">TWILIGHT SEAM</span>
-        <button id="btn-open-atlas" class="mini-atlas-btn" type="button">[M] ATLAS</button>
+        <button id="btn-open-atlas" class="mini-atlas-btn" type="button">[M] MAP</button>
       </div>
-      <canvas id="minimap-canvas" width="206" height="206"></canvas>
-      <div class="minimap-legend">
-        <span>● LANDMARKS</span>
-        <span style="color:#ffd257">━ ROUTE</span>
-        <span style="color:#45f0ff">■ ROVER</span>
-      </div>
+      <div id="libration-pill" class="libration-pill">SUN SHIFT 0° [Z/C]</div>
     </aside>
 
     <div id="toast-banner" class="toast-banner hidden"></div>
 
+    <div id="npc-dialogue" class="npc-dialogue hidden">
+      <div id="npc-name" class="npc-name">DR. SOLIS · SURVEY LEAD</div>
+      <div id="npc-line" class="npc-line">""</div>
+    </div>
+
     <button id="interact-prompt" class="interact-prompt hidden" type="button">
       <span id="interact-key" class="interact-key">E</span>
-      <span id="interact-text">BOARD STRIDER HOVER-ROVER</span>
+      <span id="interact-text">BOARD STRIDER SAIL-ROVER</span>
     </button>
 
-    <div class="bottom-dock">
-      <div class="mode-block">
-        <div id="mode-badge" class="mode-badge foot">ON FOOT · SURVEYOR</div>
-        <div id="mode-sub" class="mode-sub">[E] BOARD NEARBY · [R] RECALL</div>
+    <div class="bottom-bar">
+      <div id="mode-badge" class="mode-badge foot">ON FOOT</div>
+      <div class="thermal-inline">
+        <div id="thermal-label" class="thermal-label seam">SUN ◄─ SEAM BOOST ─► FROST</div>
+        <div class="thermal-track"><div id="thermal-needle" class="thermal-needle"></div></div>
       </div>
-      <div class="thermal-block">
-        <div id="thermal-label" class="thermal-label seam">DUAL-POLE THERMAL EQUILIBRIUM</div>
-        <div class="thermal-track">
-          <div id="thermal-needle" class="thermal-needle"></div>
-        </div>
-        <div class="thermal-ends">
-          <span style="color:#ffbe47">SUN HEAT</span>
-          <span>SEAM BOOST</span>
-          <span style="color:#45f0ff">FROST CHILL</span>
-        </div>
-      </div>
-      <div class="speed-block">
+      <div class="speed-inline">
         <div id="speed-val" class="speed-val">0 KM/H</div>
-        <div class="turbo-track">
-          <div id="turbo-fill" class="turbo-fill"></div>
-        </div>
+        <div class="turbo-track"><div id="turbo-fill" class="turbo-fill"></div></div>
       </div>
-      <div class="dock-util">
-        <span>[WASD] MOVE · [DRAG] ORBIT</span>
-        <span>[Q] NEXT TARGET · [F] CALIBRATE</span>
-        <button id="btn-mute" type="button">AUDIO ON [X]</button>
+      <div class="keys-row">
+        <span><kbd>WASD</kbd>Move</span>
+        <span><kbd>Shift</kbd>Boost</span>
+        <span><kbd>E</kbd>Rover</span>
+        <span><kbd>G</kbd>Glider</span>
+        <span><kbd>F</kbd>Interact</span>
+        <span><kbd>M</kbd>Atlas</span>
+        <button id="btn-mute" class="mute-pill" type="button">AUDIO ON</button>
       </div>
     </div>
   </div>
 
-  <!-- Full Interactive World Atlas & Route Planner -->
+  <!-- Interactive Full-World Contour Atlas & Route Planner -->
   <div id="atlas-overlay" class="overlay-backdrop hidden">
     <div class="atlas-modal">
       <div class="atlas-top">
@@ -98,12 +86,12 @@
           <div class="atlas-heading">MERIDIAN CONTOUR ATLAS · ROUTE PLANNER</div>
           <div id="atlas-seed" class="atlas-meta">WORLD SEED #20261224</div>
         </div>
-        <button id="btn-close-atlas" class="btn-secondary" type="button">RESUME EXPLORING [M]</button>
+        <button id="btn-close-atlas" class="btn-secondary" type="button">RESUME [M]</button>
       </div>
       <div class="atlas-body">
         <canvas id="atlas-canvas" width="520" height="520"></canvas>
         <div class="atlas-sidebar">
-          <div id="atlas-route-info" class="atlas-route-banner">ROUTE → VIADUCT · 212m</div>
+          <div id="atlas-route-info" class="atlas-route-banner">ROUTE → VIADUCT</div>
           <div class="pref-row">
             <button class="pref-btn active" data-route-pref="fastest" type="button">FASTEST</button>
             <button class="pref-btn" data-route-pref="sun" type="button">SUNWARD</button>
@@ -119,37 +107,28 @@
     </div>
   </div>
 
-  <!-- Meridian Convergence Completion Card -->
+  <!-- Dual-Pane Victory Survey Card (Left: Completed World Atlas | Right: 5/5 Stats) -->
   <div id="victory-overlay" class="overlay-backdrop hidden">
     <div class="victory-card">
-      <div class="victory-badge">5 / 5 RELAYS CALIBRATED · CONVERGENCE COMPLETE</div>
-      <div class="victory-title">MERIDIAN CONVERGENCE</div>
-      <div class="victory-sub">Both hemispheres are linked across the planetary terminator line.</div>
-      <div class="victory-grid">
-        <div class="vic-stat">
-          <div class="vic-stat-label">SURVEY TIME</div>
-          <div id="vic-time" class="vic-stat-val">00:00</div>
+      <canvas id="victory-atlas-canvas" width="340" height="340"></canvas>
+      <div class="victory-right">
+        <div class="victory-badge">5 / 5 RELAYS CALIBRATED · CONVERGENCE COMPLETE</div>
+        <div class="victory-title">MERIDIAN CONVERGENCE</div>
+        <div class="victory-sub">Sunward sandstone &amp; aurora frost united across the planetary seam.</div>
+        <div class="victory-grid">
+          <div class="vic-stat"><div class="vic-stat-label">SURVEY TIME</div><div id="vic-time" class="vic-stat-val">00:00</div></div>
+          <div class="vic-stat"><div class="vic-stat-label">WORLD TOPOLOGY</div><div id="vic-seed" class="vic-stat-val">SEED #20261224</div></div>
+          <div class="vic-stat"><div class="vic-stat-label">ON FOOT / SAIL-ROVER</div><div class="vic-stat-val"><span id="vic-foot">0m</span> / <span id="vic-rover">0m</span></div></div>
+          <div class="vic-stat"><div class="vic-stat-label">THERMAL GLIDER</div><div id="vic-glider" class="vic-stat-val">0m</div></div>
         </div>
         <div class="vic-stat">
-          <div class="vic-stat-label">WORLD TOPOLOGY</div>
-          <div id="vic-seed" class="vic-stat-val">SEED #20261224</div>
+          <div class="vic-stat-label">OPEN-WORLD DISCOVERIES</div>
+          <div id="vic-discover" class="vic-stat-val">0/8 Shrines · 0/18 Shards · 0/6 Vents</div>
         </div>
-        <div class="vic-stat">
-          <div class="vic-stat-label">ON FOOT DISTANCE</div>
-          <div id="vic-foot" class="vic-stat-val">0m</div>
+        <div class="victory-actions">
+          <button id="btn-continue" class="btn-primary" type="button">CONTINUE EXPLORING</button>
+          <button id="btn-new-seed" class="btn-secondary" type="button">NEW WORLD SEED</button>
         </div>
-        <div class="vic-stat">
-          <div class="vic-stat-label">HOVER-ROVER DISTANCE</div>
-          <div id="vic-rover" class="vic-stat-val">0m</div>
-        </div>
-      </div>
-      <div class="vic-stat" style="margin-bottom:14px;">
-        <div class="vic-stat-label">OPEN-WORLD DISCOVERIES</div>
-        <div id="vic-discover" class="vic-stat-val">0/8 Shrines · 0/18 Shards</div>
-      </div>
-      <div class="victory-actions">
-        <button id="btn-continue" class="btn-primary" type="button">CONTINUE EXPLORING</button>
-        <button id="btn-new-seed" class="btn-secondary" type="button">NEW WORLD SEED</button>
       </div>
     </div>
   </div>

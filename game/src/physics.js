@@ -1,260 +1,125 @@
-// On-foot movement physics, Strider Hover-Rover dynamics, seamless mode switching, and dual-pole thermal mechanics.
-
-import { PHYSICS, THERMAL, WATER_LEVEL, WORLD_HALF } from './config.js';
+// Tri-modal physics: On-Foot, Strider Sail-Rover, Thermal Glider updraft flight & dual-pole thermal balance.
+import { PHYSICS, THERMAL, THERMAL_VENTS, WATER_LEVEL, WORLD_HALF } from './config.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
-
-function shortestAngleDiff(from, to) {
-  let diff = (to - from + Math.PI) % (Math.PI * 2);
-  if (diff < 0) diff += Math.PI * 2;
-  return diff - Math.PI;
-}
+const angDiff = (a, b) => { let d = (b - a + Math.PI) % (Math.PI * 2); return (d < 0 ? d + Math.PI * 2 : d) - Math.PI; };
 
 export function createPhysicsState(terrain) {
-  const startX = -1.5;
-  const startZ = 248;
-  const startY = terrain.surfaceHeight(startX, startZ);
-
-  const roverX = 5.4;
-  const roverZ = 242;
-  const roverY = terrain.surfaceHeight(roverX, roverZ) + PHYSICS.roverHoverHeight;
-
+  const sx = -3.4, sz = 225, rx = 4.8, rz = 222;
   return {
-    mode: 'foot', // 'foot' | 'rover'
-    player: {
-      x: startX,
-      y: startY,
-      z: startZ,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      yaw: Math.PI, // facing north (-Z) toward the Viaduct & Convergence horizon
-      grounded: true,
-      speed: 0,
-    },
-    rover: {
-      x: roverX,
-      y: roverY,
-      z: roverZ,
-      yaw: Math.PI - 0.16,
-      speed: 0,
-      steerBank: 0,
-      pitchTilt: 0,
-      turbo: 100,
-      boosting: false,
-    },
-    thermal: {
-      value: 0, // -100 deep Sunward heat ... 0 balanced Seam ... +100 deep Nightward frost
-      overdriveTimer: 0,
-      zone: 'seam',
-    },
-    upgrades: {
-      overdriveBonus: 1.0,
-      heatShield: false,
-      cryoStabilizer: false,
-      turboCapacity: 100,
-    },
-    stats: {
-      footDist: 0,
-      roverDist: 0,
-      topSpeedKmh: 0,
-      overdriveTriggers: 0,
-    },
+    mode: 'foot',
+    player: { x: sx, y: terrain.surfaceHeight(sx, sz), z: sz, vx: 0, vy: 0, vz: 0, yaw: Math.PI + 0.14, grounded: true, speed: 0, gliderBank: 0 },
+    rover: { x: rx, y: terrain.surfaceHeight(rx, rz) + PHYSICS.roverHoverHeight, z: rz, yaw: Math.PI - 0.36, speed: 0, steerBank: 0, pitchTilt: 0, turbo: 100, boosting: false },
+    thermal: { value: 0, overdriveTimer: 0, zone: 'seam', inUpdraft: false },
+    upgrades: { overdriveBonus: 1, heatShield: false, cryoStabilizer: false, turboCapacity: 100 },
+    stats: { footDist: 0, roverDist: 0, gliderDist: 0, topSpeedKmh: 0, overdriveTriggers: 0 },
   };
 }
 
 export function toggleVehicleMode(state, terrain, audio) {
+  if (state.mode === 'glider') { state.mode = 'foot'; if (audio) audio.playModeSwitch(false); return { ok: true, mode: 'foot' }; }
   if (state.mode === 'foot') {
-    const dist = Math.hypot(state.player.x - state.rover.x, state.player.z - state.rover.z);
-    if (dist <= PHYSICS.roverInteractDist) {
-      state.mode = 'rover';
-      state.player.vx = 0;
-      state.player.vz = 0;
-      if (audio) audio.playModeSwitch(true);
-      return { ok: true, mode: 'rover' };
-    }
-    return { ok: false, reason: 'too_far', dist };
+    const d = Math.hypot(state.player.x - state.rover.x, state.player.z - state.rover.z);
+    if (d <= PHYSICS.roverInteractDist) { state.mode = 'rover'; state.player.vx = state.player.vz = 0; if (audio) audio.playModeSwitch(true); return { ok: true, mode: 'rover' }; }
+    return { ok: false, reason: 'too_far', dist: d };
   }
-
-  // Exit hover-rover safely onto its left flank.
-  state.mode = 'foot';
-  state.rover.boosting = false;
-  const sideX = Math.cos(state.rover.yaw);
-  const sideZ = -Math.sin(state.rover.yaw);
-  const exitX = clamp(state.rover.x - sideX * 3.8, -WORLD_HALF + 30, WORLD_HALF - 30);
-  const exitZ = clamp(state.rover.z - sideZ * 3.8, -WORLD_HALF + 30, WORLD_HALF - 30);
-  state.player.x = exitX;
-  state.player.z = exitZ;
-  state.player.y = terrain.surfaceHeight(exitX, exitZ);
-  state.player.vx = 0;
-  state.player.vy = 0;
-  state.player.vz = 0;
-  state.player.yaw = state.rover.yaw;
-  state.player.grounded = true;
+  state.mode = 'foot'; state.rover.boosting = false;
+  const ex = clamp(state.rover.x - Math.cos(state.rover.yaw) * 3.8, -WORLD_HALF + 30, WORLD_HALF - 30);
+  const ez = clamp(state.rover.z + Math.sin(state.rover.yaw) * 3.8, -WORLD_HALF + 30, WORLD_HALF - 30);
+  Object.assign(state.player, { x: ex, z: ez, y: terrain.surfaceHeight(ex, ez), vx: 0, vy: 0, vz: 0, yaw: state.rover.yaw, grounded: true });
   if (audio) audio.playModeSwitch(false);
   return { ok: true, mode: 'foot' };
 }
 
+export function toggleGliderMode(state, terrain, audio) {
+  if (state.mode === 'glider') { state.mode = 'foot'; state.player.gliderBank = 0; if (audio) audio.playModeSwitch(false); return { ok: true, mode: 'foot' }; }
+  if (state.mode === 'rover') toggleVehicleMode(state, terrain, null);
+  const fy = terrain.surfaceHeight(state.player.x, state.player.z);
+  state.mode = 'glider'; state.player.grounded = false;
+  if (state.player.y < fy + 4) { state.player.y = fy + 4.5; state.player.vy = 12.5; } else state.player.vy = Math.max(state.player.vy, 3.5);
+  if (audio) audio.playOverdrive();
+  return { ok: true, mode: 'glider' };
+}
+
 export function recallRoverNearby(state, terrain, audio) {
   if (state.mode === 'rover') return false;
-  const rightX = Math.cos(state.player.yaw);
-  const rightZ = -Math.sin(state.player.yaw);
-  const rx = clamp(state.player.x + rightX * 5.2, -WORLD_HALF + 40, WORLD_HALF - 40);
-  const rz = clamp(state.player.z + rightZ * 5.2, -WORLD_HALF + 40, WORLD_HALF - 40);
-  state.rover.x = rx;
-  state.rover.z = rz;
-  state.rover.y = terrain.surfaceHeight(rx, rz) + PHYSICS.roverHoverHeight;
-  state.rover.yaw = state.player.yaw;
-  state.rover.speed = 0;
+  const rx = clamp(state.player.x + Math.cos(state.player.yaw) * 5.2, -WORLD_HALF + 40, WORLD_HALF - 40);
+  const rz = clamp(state.player.z - Math.sin(state.player.yaw) * 5.2, -WORLD_HALF + 40, WORLD_HALF - 40);
+  Object.assign(state.rover, { x: rx, z: rz, y: terrain.surfaceHeight(rx, rz) + PHYSICS.roverHoverHeight, yaw: state.player.yaw, speed: 0 });
   if (audio) audio.playPing();
   return true;
 }
 
-export function stepPhysics(state, input, cameraYaw, terrain, dt, audio) {
-  const bound = WORLD_HALF - 35;
-  const activePos = state.mode === 'rover' ? state.rover : state.player;
-  const zone = terrain.zoneName(activePos.x, activePos.z);
-  state.thermal.zone = zone;
+export function stepPhysics(state, input, camYaw, terrain, dt, audio) {
+  const bound = WORLD_HALF - 35, act = state.mode === 'rover' ? state.rover : state.player, zone = terrain.zoneName(act.x, act.z);
+  state.thermal.zone = zone; state.thermal.inUpdraft = false;
+  if (state.thermal.overdriveTimer > 0) state.thermal.overdriveTimer = Math.max(0, state.thermal.overdriveTimer - dt);
 
-  // Dual-pole thermal balance: venturing deep into Sunward or Nightward charges pole differential;
-  // crossing back across the Twilight Seam converts stored thermal gradient into Thermal Overdrive!
-  if (state.thermal.overdriveTimer > 0) {
-    state.thermal.overdriveTimer = Math.max(0, state.thermal.overdriveTimer - dt);
-  }
-  if (zone === 'sun') {
-    const rate = state.upgrades.heatShield ? THERMAL.heatRate * 0.65 : THERMAL.heatRate;
-    state.thermal.value = clamp(state.thermal.value - rate * dt, -100, 100);
-  } else if (zone === 'night') {
-    const rate = state.upgrades.cryoStabilizer ? THERMAL.chillRate * 0.65 : THERMAL.chillRate;
-    state.thermal.value = clamp(state.thermal.value + rate * dt, -100, 100);
-  } else {
+  if (zone === 'sun') state.thermal.value = clamp(state.thermal.value - (state.upgrades.heatShield ? THERMAL.heatRate * 0.65 : THERMAL.heatRate) * dt, -100, 100);
+  else if (zone === 'night') state.thermal.value = clamp(state.thermal.value + (state.upgrades.cryoStabilizer ? THERMAL.chillRate * 0.65 : THERMAL.chillRate) * dt, -100, 100);
+  else {
     if (Math.abs(state.thermal.value) >= 28 && state.thermal.overdriveTimer <= 0.1) {
       state.thermal.overdriveTimer = THERMAL.overdriveDuration * state.upgrades.overdriveBonus;
-      state.rover.turbo = state.upgrades.turboCapacity;
-      state.stats.overdriveTriggers++;
+      state.rover.turbo = state.upgrades.turboCapacity; state.stats.overdriveTriggers++;
       if (audio) audio.playOverdrive();
     }
-    const pull = Math.sign(state.thermal.value) * Math.min(Math.abs(state.thermal.value), THERMAL.seamBalanceRate * dt);
-    state.thermal.value -= pull;
+    state.thermal.value -= Math.sign(state.thermal.value) * Math.min(Math.abs(state.thermal.value), THERMAL.seamBalanceRate * dt);
   }
+  const oMul = state.thermal.overdriveTimer > 0 ? THERMAL.overdriveSpeedMul : 1;
 
-  const overdriveMul = state.thermal.overdriveTimer > 0 ? THERMAL.overdriveSpeedMul : 1.0;
-
-  if (state.mode === 'foot') {
-    const p = state.player;
-    const forward = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
-    const strafe = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-
-    // Camera-relative ground movement basis.
-    const camFwdX = -Math.sin(cameraYaw);
-    const camFwdZ = -Math.cos(cameraYaw);
-    const camRightX = Math.cos(cameraYaw);
-    const camRightZ = -Math.sin(cameraYaw);
-
-    let dirX = camFwdX * forward + camRightX * strafe;
-    let dirZ = camFwdZ * forward + camRightZ * strafe;
-    const mag = Math.hypot(dirX, dirZ);
-    if (mag > 0.01) {
-      dirX /= mag;
-      dirZ /= mag;
+  if (state.mode === 'glider') {
+    const p = state.player, steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    p.yaw += steer * PHYSICS.gliderTurnRate * dt; p.gliderBank += (steer - p.gliderBank) * Math.min(1, 6 * dt);
+    const spd = (input.boost ? PHYSICS.gliderBoostSpeed : PHYSICS.gliderForwardSpeed) * oMul;
+    p.vx = Math.sin(p.yaw) * spd; p.vz = Math.cos(p.yaw) * spd;
+    let lift = -PHYSICS.gliderSinkRate;
+    for (const v of THERMAL_VENTS) {
+      if (Math.hypot(p.x - v.x, p.z - v.z) <= v.radius && p.y < terrain.surfaceHeight(v.x, v.z) + v.topHeight) {
+        lift = PHYSICS.gliderUpdraftLift; state.thermal.inUpdraft = true;
+        state.rover.turbo = Math.min(state.upgrades.turboCapacity, state.rover.turbo + 30 * dt); break;
+      }
     }
-
-    const targetSpeed = (input.boost ? PHYSICS.footSprintSpeed : PHYSICS.footSpeed) * overdriveMul;
-    const accel = p.grounded ? 11.5 : 4.2;
-    p.vx += (dirX * targetSpeed - p.vx) * Math.min(1, accel * dt);
-    p.vz += (dirZ * targetSpeed - p.vz) * Math.min(1, accel * dt);
-
-    if (mag > 0.05) {
-      const targetYaw = Math.atan2(dirX, dirZ);
-      p.yaw += shortestAngleDiff(p.yaw, targetYaw) * Math.min(1, 12 * dt);
-    }
-
-    if (input.jump && p.grounded) {
-      p.vy = PHYSICS.footJumpVelocity;
-      p.grounded = false;
-      if (audio) audio.playJump();
-    }
-
+    p.vy += (lift - p.vy) * Math.min(1, 3.8 * dt);
+    const px = p.x, pz = p.z;
+    p.x = clamp(p.x + p.vx * dt, -bound, bound); p.z = clamp(p.z + p.vz * dt, -bound, bound); p.y += p.vy * dt;
+    const fy = Math.max(WATER_LEVEL + 0.25, terrain.surfaceHeight(p.x, p.z));
+    if (p.y <= fy + 0.35 && p.vy <= 0) { p.y = fy; p.vy = 0; p.grounded = true; p.gliderBank = 0; state.mode = 'foot'; }
+    const mv = Math.hypot(p.x - px, p.z - pz); p.speed = mv / Math.max(dt, 0.001); state.stats.gliderDist += mv;
+    state.rover.y = terrain.surfaceHeight(state.rover.x, state.rover.z) + PHYSICS.roverHoverHeight;
+  } else if (state.mode === 'foot') {
+    const p = state.player, fwd = (input.forward ? 1 : 0) - (input.backward ? 1 : 0), str = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    let dx = -Math.sin(camYaw) * fwd + Math.cos(camYaw) * str, dz = -Math.cos(camYaw) * fwd - Math.sin(camYaw) * str, mag = Math.hypot(dx, dz);
+    if (mag > 0.01) { dx /= mag; dz /= mag; }
+    const tSpd = (input.boost ? PHYSICS.footSprintSpeed : PHYSICS.footSpeed) * oMul, acc = Math.min(1, (p.grounded ? 11.5 : 4.2) * dt);
+    p.vx += (dx * tSpd - p.vx) * acc; p.vz += (dz * tSpd - p.vz) * acc;
+    if (mag > 0.05) p.yaw += angDiff(p.yaw, Math.atan2(dx, dz)) * Math.min(1, 12 * dt);
+    if (input.jump && p.grounded) { p.vy = PHYSICS.footJumpVelocity; p.grounded = false; if (audio) audio.playJump(); }
     p.vy -= PHYSICS.gravity * dt;
-    const prevX = p.x;
-    const prevZ = p.z;
-    p.x = clamp(p.x + p.vx * dt, -bound, bound);
-    p.z = clamp(p.z + p.vz * dt, -bound, bound);
-    p.y += p.vy * dt;
-
-    const floorY = Math.max(WATER_LEVEL + 0.15, terrain.surfaceHeight(p.x, p.z));
-    if (p.y <= floorY) {
-      p.y = floorY;
-      p.vy = 0;
-      p.grounded = true;
-    } else if (p.y - floorY < 0.45 && p.vy <= 0) {
-      p.y = floorY;
-      p.vy = 0;
-      p.grounded = true;
-    }
-
-    const moved = Math.hypot(p.x - prevX, p.z - prevZ);
-    p.speed = moved / Math.max(dt, 0.001);
-    state.stats.footDist += moved;
-
-    // Parked hover-rover gently coasts to rest.
-    state.rover.speed *= Math.max(0, 1 - 4.5 * dt);
-    state.rover.steerBank *= Math.max(0, 1 - 6 * dt);
-    state.rover.pitchTilt *= Math.max(0, 1 - 6 * dt);
+    const px = p.x, pz = p.z;
+    p.x = clamp(p.x + p.vx * dt, -bound, bound); p.z = clamp(p.z + p.vz * dt, -bound, bound); p.y += p.vy * dt;
+    const fy = Math.max(WATER_LEVEL + 0.15, terrain.surfaceHeight(p.x, p.z));
+    if (p.y <= fy || (p.y - fy < 0.45 && p.vy <= 0)) { p.y = fy; p.vy = 0; p.grounded = true; }
+    const mv = Math.hypot(p.x - px, p.z - pz); p.speed = mv / Math.max(dt, 0.001); state.stats.footDist += mv;
+    state.rover.speed *= Math.max(0, 1 - 4.5 * dt); state.rover.steerBank *= Math.max(0, 1 - 6 * dt); state.rover.pitchTilt *= Math.max(0, 1 - 6 * dt);
     state.rover.y = terrain.surfaceHeight(state.rover.x, state.rover.z) + PHYSICS.roverHoverHeight;
   } else {
-    const r = state.rover;
-    const throttle = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
-    const steer = (input.left ? 1 : 0) - (input.right ? 1 : 0);
-
-    const wantsBoost = (input.boost || input.jump) && throttle >= 0 && r.turbo > 3;
-    r.boosting = wantsBoost;
-    if (wantsBoost) {
-      r.turbo = Math.max(0, r.turbo - 26 * dt);
-    } else {
-      r.turbo = Math.min(state.upgrades.turboCapacity, r.turbo + 14 * dt);
-    }
-
-    const maxSpd = (wantsBoost ? PHYSICS.roverBoostSpeed : PHYSICS.roverMaxSpeed) * overdriveMul;
-    if (throttle > 0) {
-      r.speed += (wantsBoost ? PHYSICS.roverAccel * 1.65 : PHYSICS.roverAccel) * dt;
-    } else if (throttle < 0) {
-      r.speed -= PHYSICS.roverBrake * dt;
-    } else {
-      r.speed *= Math.max(0, 1 - 1.75 * dt);
-    }
-    r.speed = clamp(r.speed, -22, maxSpd);
-
-    const turnScale = 0.62 + 0.38 * clamp(Math.abs(r.speed) / 24, 0, 1);
-    const revSign = r.speed < -1 ? -1 : 1;
-    r.yaw += steer * PHYSICS.roverTurnRate * turnScale * revSign * dt;
-    r.steerBank += (steer * clamp(r.speed / 30, -1, 1) - r.steerBank) * Math.min(1, 7 * dt);
-
-    const prevX = r.x;
-    const prevZ = r.z;
-    const fwdX = Math.sin(r.yaw);
-    const fwdZ = Math.cos(r.yaw);
-    r.x = clamp(r.x + fwdX * r.speed * dt, -bound, bound);
-    r.z = clamp(r.z + fwdZ * r.speed * dt, -bound, bound);
-
-    // Smooth hover suspension gliding over ground, bridges, and water/ice lakes alike!
-    const groundHere = Math.max(WATER_LEVEL + 0.35, terrain.surfaceHeight(r.x, r.z));
-    const groundAhead = Math.max(WATER_LEVEL + 0.35, terrain.surfaceHeight(r.x + fwdX * 4, r.z + fwdZ * 4));
-    const targetY = groundHere + PHYSICS.roverHoverHeight;
-    r.y += (targetY - r.y) * Math.min(1, 11 * dt);
-
-    const targetPitch = clamp(Math.atan2(groundHere - groundAhead, 4), -0.35, 0.35);
-    r.pitchTilt += (targetPitch - r.pitchTilt) * Math.min(1, 8 * dt);
-
-    // Keep player coords synced inside cockpit.
-    state.player.x = r.x;
-    state.player.y = r.y;
-    state.player.z = r.z;
-    state.player.yaw = r.yaw;
-
-    const moved = Math.hypot(r.x - prevX, r.z - prevZ);
-    state.stats.roverDist += moved;
-    const kmh = Math.abs(r.speed) * 1.95;
-    if (kmh > state.stats.topSpeedKmh) state.stats.topSpeedKmh = kmh;
+    const r = state.rover, thr = (input.forward ? 1 : 0) - (input.backward ? 1 : 0), st = (input.left ? 1 : 0) - (input.right ? 1 : 0);
+    r.boosting = (input.boost || input.jump) && thr >= 0 && r.turbo > 3;
+    r.turbo = r.boosting ? Math.max(0, r.turbo - 26 * dt) : Math.min(state.upgrades.turboCapacity, r.turbo + 14 * dt);
+    const maxS = (r.boosting ? PHYSICS.roverBoostSpeed : PHYSICS.roverMaxSpeed) * oMul;
+    if (thr > 0) r.speed += (r.boosting ? PHYSICS.roverAccel * 1.65 : PHYSICS.roverAccel) * dt;
+    else if (thr < 0) r.speed -= PHYSICS.roverBrake * dt;
+    else r.speed *= Math.max(0, 1 - 1.75 * dt);
+    r.speed = clamp(r.speed, -22, maxS);
+    r.yaw += st * PHYSICS.roverTurnRate * (0.62 + 0.38 * clamp(Math.abs(r.speed) / 24, 0, 1)) * (r.speed < -1 ? -1 : 1) * dt;
+    r.steerBank += (st * clamp(r.speed / 30, -1, 1) - r.steerBank) * Math.min(1, 7 * dt);
+    const px = r.x, pz = r.z, fx = Math.sin(r.yaw), fz = Math.cos(r.yaw);
+    r.x = clamp(r.x + fx * r.speed * dt, -bound, bound); r.z = clamp(r.z + fz * r.speed * dt, -bound, bound);
+    const g0 = Math.max(WATER_LEVEL + 0.35, terrain.surfaceHeight(r.x, r.z)), g1 = Math.max(WATER_LEVEL + 0.35, terrain.surfaceHeight(r.x + fx * 4, r.z + fz * 4));
+    r.y += (g0 + PHYSICS.roverHoverHeight - r.y) * Math.min(1, 11 * dt);
+    r.pitchTilt += (clamp(Math.atan2(g0 - g1, 4), -0.35, 0.35) - r.pitchTilt) * Math.min(1, 8 * dt);
+    Object.assign(state.player, { x: r.x, y: r.y, z: r.z, yaw: r.yaw });
+    const mv = Math.hypot(r.x - px, r.z - pz); state.stats.roverDist += mv;
+    state.stats.topSpeedKmh = Math.max(state.stats.topSpeedKmh, Math.abs(r.speed) * 1.95);
   }
 }
