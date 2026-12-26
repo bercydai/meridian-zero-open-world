@@ -48,7 +48,7 @@ export function createSailLatticeTexture(sun) {
 }
 export function createSignpostTexture(lbl, sub, acc = '#ffcf66') {
   const [c, x] = mkC(512, 192); x.fillStyle = '#140e0a'; x.fillRect(0, 0, 512, 192); x.strokeStyle = acc; x.lineWidth = 14; x.strokeRect(8, 8, 496, 176);
-  x.fillStyle = '#fff'; x.font = '900 56px system-ui'; x.textAlign = 'center'; x.fillText(lbl, 256, 88); x.fillStyle = acc; x.font = '900 50px system-ui'; x.fillText(sub, 256, 156);
+  x.fillStyle = '#fff'; x.font = '900 48px system-ui'; x.textAlign = 'center'; x.fillText(lbl, 256, 86, 456); x.fillStyle = acc; x.font = '900 46px system-ui'; x.fillText(sub, 256, 154, 456);
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
 export function createNameplateSprite(name, role, acc = '#ffd478') {

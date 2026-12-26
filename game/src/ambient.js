@@ -9,7 +9,7 @@ const { sin, cos, atan2, abs, sign, PI } = Math;
 
 export function buildAmbientLife(scene, terrain, seed) {
   const rng = createRng(seed ^ 0x3b91a), root = new Group(), gTex = createGlowTexture(); scene.add(root);
-  const sC = stdM(0xfff8ec, 0.88, { emissive: 0xd99a5b, emissiveIntensity: 0.36 }), iC = stdM(0xeaf8ff, 0.88, { emissive: 0x4ca8d6, emissiveIntensity: 0.3 }), clouds = [];
+  const sC = stdM(0xffe9cc, 0.92, { emissive: 0xc97b42, emissiveIntensity: 0.28 }), iC = stdM(0xd4ecfa, 0.92, { emissive: 0x3b86b8, emissiveIntensity: 0.24 }), clouds = [];
   for (let i = 0; i < 16; i++) {
     const cg = new Group(); let cx = rng.range(-560, 560); const cz = rng.range(-520, 220);
     if (abs(cx) < 140 && cz < 80) cx += cx < 0 ? -145 : 145;

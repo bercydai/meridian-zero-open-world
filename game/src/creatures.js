@@ -7,10 +7,10 @@ const { sin, cos, atan2, abs, sign, ceil, PI } = Math;
 
 function mkBan(isS) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d');
-  x.fillStyle = isS ? '#e5632a' : '#1b94bd'; x.fillRect(0, 0, 128, 64);
-  x.fillStyle = isS ? '#ffe070' : '#94f5ff'; x.fillRect(0, 0, 128, 10); x.fillRect(0, 54, 128, 10);
-  x.beginPath(); x.arc(44, 32, 13, 0, 6.283); x.fill(); x.fillStyle = isS ? '#fff8df' : '#0b2238'; x.beginPath(); x.arc(44, 32, 6, 0, 6.283); x.fill();
-  const t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
+  x.fillStyle = isS ? '#b53917' : '#0e5c8a'; x.fillRect(0, 0, 128, 64);
+  x.fillStyle = isS ? '#f7c94f' : '#6ceeff'; x.fillRect(0, 0, 128, 10); x.fillRect(0, 54, 128, 10);
+  x.beginPath(); x.arc(44, 32, 13, 0, 6.283); x.fill(); x.fillStyle = isS ? '#fff6d6' : '#081b2e'; x.beginPath(); x.arc(44, 32, 6, 0, 6.283); x.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
 }
 
 export function buildCreaturesAndBanners(scene, terrain) {
@@ -60,7 +60,7 @@ export function buildCreaturesAndBanners(scene, terrain) {
   for (const [hx, hz, f] of [[104, 138, true], [114, 124, false], [78, 130, false], [42, 160, true], [26, 116, false], [118, 96, true], [18, -140, false]]) addSnow(hx, hz, -0.8, f, 3, 1.08);
 
   const pM = stdM(0x5c3c24, 0.82), gC = stdM(0xffcf52, 0.28, { metalness: 0.72 }), sF = basM(0xffffff, { map: mkBan(true), side: DoubleSide }), iF = basM(0xffffff, { map: mkBan(false), side: DoubleSide }), bans = [];
-  for (const [x, z, isS, h, yaw] of [[-16.5, 194, 1, 8.2, 0.22], [17.5, 193, 0, 8.2, 2.92], [-19.5, 232, 1, 8.8, 0.18], [20.5, 232, 0, 8.8, 2.95], [-104, 152, 1, 8.6, 0.3], [110, 136, 0, 8.6, 2.7], [-12.5, 96, 1, 8.4, 0.25], [15.5, 96, 0, 8.4, 2.8]]) {
+  for (const [x, z, isS, h, yaw] of [[-19, 193, 1, 8.2, 0.22], [20, 192, 0, 8.2, 2.92], [-19.5, 232, 1, 8.8, 0.18], [20.5, 232, 0, 8.8, 2.95], [-104, 152, 1, 8.6, 0.3], [110, 136, 0, 8.6, 2.7], [-12.5, 96, 1, 8.4, 0.25], [15.5, 96, 0, 8.4, 2.8]]) {
     const g = new Group(), fg = new Pl(3.2, 1.5, 8, 2); g.position.set(x, terrain.surfaceHeight(x, z), z); fg.translate(1.6, 0, 0);
     g.add(at(cyl(0.13, 0.2, h, 8), pM, 0, h * 0.5), at(sph(0.28, 8, 8), gC, 0, h + 0.14), at(fg, isS ? sF : iF, 0, h - 1.05, 0, 0, yaw));
     root.add(g); bans.push({ geo: fg, bx: Array.from(fg.attributes.position.array), ph: x * 0.2 + z * 0.1 });

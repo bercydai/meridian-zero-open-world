@@ -8,16 +8,16 @@ const { Group, Mesh, PlaneGeometry: Pl, OctahedronGeometry: Oct, DodecahedronGeo
 const { sin, cos, hypot, min, max, abs, floor, PI } = Math;
 
 export function buildWorldEnvironment(scene, ter, wd) {
-  scene.fog = new THREE.FogExp2(0x7c8ea8, 0.00042); scene.add(new THREE.HemisphereLight(0xf2f7ff, 0x5c4738, 0.88));
-  const sunL = new DirL(0xffdfb0, 2.58); sunL.position.set(-420, 134, -135); sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048);
+  scene.fog = new THREE.FogExp2(0x8a8ea0, 0.00062); scene.add(new THREE.HemisphereLight(0xf2e9dc, 0x4d433e, 0.78));
+  const sunL = new DirL(0xffcf8c, 2.52); sunL.position.set(-420, 128, -135); sunL.castShadow = true; sunL.shadow.mapSize.set(2048, 2048);
   Object.assign(sunL.shadow.camera, { near: 50, far: 960, left: -240, right: 240, top: 240, bottom: -240 }); sunL.shadow.bias = -0.0004; sunL.shadow.normalBias = 0.28; scene.add(sunL);
-  const frL = new DirL(0x7ae2ff, 0.74); frL.position.set(420, 210, 140); scene.add(frL);
+  const frL = new DirL(0x6ecfff, 0.66); frL.position.set(420, 200, 140); scene.add(frL);
 
   const skyU = { uTime: { value: 0 }, uLib: { value: 0 }, uSun: { value: new V3(-0.33, 0.23, -0.91).normalize() }, uMoon: { value: new V3(0.34, 0.25, -0.9).normalize() } };
   const skyDome = new Mesh(sph(1260, 48, 32), new ShM({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyU,
     vertexShader: `varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform float uTime,uLib;uniform vec3 uSun,uMoon;varying vec3 vD;float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}void main(){vec3 d=normalize(vD);float h=clamp(d.y,0.,1.),sd=smoothstep(-.34,.34,d.x-uLib*.28);vec3 c=mix(mix(mix(vec3(1.,.86,.62),vec3(.96,.62,.42),smoothstep(0.,.24,h)),vec3(.38,.44,.66),smoothstep(.22,.78,h)),mix(mix(vec3(.44,.78,.9),vec3(.16,.4,.62),smoothstep(0.,.24,h)),vec3(.07,.15,.32),smoothstep(.2,.76,h)),sd);float bd=smoothstep(.03,.14,h)*(1.-smoothstep(.18,.4,h)),ws=smoothstep(.45,.92,sin(d.x*11.+d.z*7.+sin(h*26.)*1.4+uTime*.08)*.5+.5);c=mix(c,mix(vec3(1.,.93,.8),vec3(.78,.95,1.),sd),bd*ws*.22);float sD=max(dot(d,uSun),0.),mD=max(dot(d,uMoon),0.);c+=vec3(1.,.84,.48)*(pow(sD,22.)*.54+pow(sD,5.)*.18)+vec3(1.,.98,.9)*smoothstep(.9981,.9988,sD)*1.35+vec3(.48,.9,1.)*(pow(mD,28.)*.38+pow(mD,7.)*.14)+vec3(.92,.98,1.)*smoothstep(.9985,.9991,mD)*1.1;if(h>.1&&sd>.3){vec2 sg=vec2(atan(d.z,d.x)*260.,asin(clamp(d.y,-1.,1.))*260.);float st=hsh(floor(sg));if(st>.992)c+=vec3(.88,.96,1.)*smoothstep(.18,0.,length(fract(sg)-.5))*(.6+.4*sin(uTime*2.4+st*80.))*sd*smoothstep(.1,.3,h);c+=vec3(.24,.96,.88)*exp(-pow((h-.29-sin(d.z*7.+uTime*.35)*.035)*14.,2.))*(.55+.45*sin(d.z*42.+uTime*.7))*sd*.42;}gl_FragColor=vec4(c,1.);}`,
+    fragmentShader: `uniform float uTime,uLib;uniform vec3 uSun,uMoon;varying vec3 vD;float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}void main(){vec3 d=normalize(vD);float h=clamp(d.y,0.,1.),sd=smoothstep(-.34,.34,d.x-uLib*.28);vec3 c=mix(mix(mix(vec3(.96,.74,.48),vec3(.84,.48,.34),smoothstep(0.,.22,h)),vec3(.2,.28,.5),smoothstep(.18,.74,h)),mix(mix(vec3(.34,.66,.82),vec3(.13,.32,.54),smoothstep(0.,.24,h)),vec3(.06,.13,.28),smoothstep(.18,.74,h)),sd);float bd=smoothstep(.04,.16,h)*(1.-smoothstep(.2,.42,h)),ws=smoothstep(.48,.92,sin(d.x*11.+d.z*7.+sin(h*26.)*1.4+uTime*.08)*.5+.5);c=mix(c,mix(vec3(.98,.86,.68),vec3(.74,.9,1.),sd),bd*ws*.2);float sD=max(dot(d,uSun),0.),mD=max(dot(d,uMoon),0.);c+=vec3(1.,.74,.36)*(pow(sD,28.)*.44+pow(sD,6.)*.14)+vec3(1.,.93,.74)*smoothstep(.9985,.9991,sD)*1.05+vec3(.42,.82,1.)*(pow(mD,34.)*.3+pow(mD,8.)*.1)+vec3(.88,.96,1.)*smoothstep(.9988,.9993,mD)*.85;if(h>.1&&sd>.3){vec2 sg=vec2(atan(d.z,d.x)*260.,asin(clamp(d.y,-1.,1.))*260.);float st=hsh(floor(sg));if(st>.992)c+=vec3(.88,.96,1.)*smoothstep(.18,0.,length(fract(sg)-.5))*(.6+.4*sin(uTime*2.4+st*80.))*sd*smoothstep(.1,.3,h);c+=vec3(.2,.9,.82)*exp(-pow((h-.29-sin(d.z*7.+uTime*.35)*.035)*14.,2.))*(.55+.45*sin(d.z*42.+uTime*.7))*sd*.36;}gl_FragColor=vec4(c,1.);}`,
   }));
   scene.add(skyDome);
 
@@ -58,17 +58,17 @@ export function buildWorldEnvironment(scene, ter, wd) {
       if(vD<-.3)discard;
       float sm=sin((vW.z-208.)*.0064)*14.+sin((vW.z-36.)*.013)*3.5+1.8+uLib*48.,sd=smoothstep(-38.,38.,vW.x-sm);
       vec3 V=normalize(cameraPosition-vW);float fr=pow(1.-clamp(V.y,0.,1.),2.8);
-      float sh=1.-smoothstep(0.,4.2,vD),wv=sin(vW.x*.22+uTime*1.4)*cos(vW.z*.19-uTime*1.1),fm=smoothstep(.62,.02,vD+wv*.12)*.86;
-      vec3 c=mix(mix(vec3(.08,.38,.52),vec3(.22,.74,.72),sh),mix(vec3(.07,.28,.54),vec3(.24,.68,.88),sh),sd)+vec3(.06,.09,.07)*wv;
-      c=mix(c,mix(vec3(.96,.78,.54),vec3(.48,.84,.98),sd),fr*.42);
-      float gl=pow(max(0.,sin(vW.x*.18+vW.z*.11+uTime*.8)*cos(vW.x*.12-vW.z*.16-uTime*.6)),4.);
-      c+=mix(vec3(1.,.88,.54),vec3(.72,.96,1.),sd)*gl*.46+vec3(.94,.98,1.)*fm;
+      float sh=1.-smoothstep(0.,4.4,vD),wv=sin(vW.x*.28+uTime*1.4)*cos(vW.z*.24-uTime*1.1),fm=smoothstep(.58,.02,vD+wv*.1)*.84;
+      vec3 c=mix(mix(vec3(.06,.27,.4),vec3(.18,.62,.64),sh),mix(vec3(.05,.2,.42),vec3(.18,.54,.76),sh),sd)+vec3(.05,.07,.06)*wv;
+      c=mix(c,mix(vec3(.92,.7,.46),vec3(.38,.74,.92),sd),fr*.48);
+      float gl=pow(max(0.,sin(vW.x*.34+vW.z*.21+uTime*.8)*cos(vW.x*.24-vW.z*.29-uTime*.6)),6.);
+      c+=mix(vec3(1.,.86,.5),vec3(.7,.94,1.),sd)*gl*.68+vec3(.9,.95,.98)*fm;
       float stZ=34.+sin(vW.x*.0075)*26.+cos(vW.x*.015)*8.,inS=1.-smoothstep(34.,56.,abs(vW.z-stZ));
       float frz=smoothstep(-.22,-.42,uLib)*inS*(1.-smoothstep(240.,300.,abs(vW.x)));
-      float c1=abs(sin(vW.x*.17+vW.z*.28+sin(vW.z*.09)*2.5)),c2=abs(sin(vW.x*.29-vW.z*.13+cos(vW.x*.08)*2.4)),c3=abs(sin(vW.x*.11-vW.z*.21+sin((vW.x+vW.z)*.06)*2.));
-      float crk=smoothstep(.11,.015,min(c1,c2))*.56+smoothstep(.08,.01,c3)*.32;
-      vec3 ic=mix(vec3(.24,.56,.8),vec3(.74,.92,.99),smoothstep(5.5,0.,vD)*.62+fr*.42)+vec3(.28,.34,.38)*crk+vec3(.22,.26,.28)*gl;
-      c=mix(c,ic,frz*.94)+vec3(1.,.74,.26)*smoothstep(.22,.42,uLib)*inS*(.22+.12*sin(vW.x*.09-uTime*2.4));
+      float c1=abs(sin(vW.x*.15+vW.z*.23+sin(vW.z*.08)*2.9)),c2=abs(sin(vW.x*.24-vW.z*.12+cos(vW.x*.07)*2.7)),dp=smoothstep(5.8,0.,vD);
+      float crk=smoothstep(.065,.008,min(c1,c2))*(.28+.24*dp);
+      vec3 ic=mix(vec3(.14,.38,.62),vec3(.58,.82,.94),dp*.65+fr*.42)+vec3(.34,.42,.46)*crk+vec3(.12,.15,.18)*fm;
+      c=mix(c,ic,frz*.92)+vec3(1.,.72,.26)*smoothstep(.22,.42,uLib)*inS*(.2+.1*sin(vW.x*.09-uTime*2.4));
       gl_FragColor=vec4(c,clamp(.88+fm*.12+frz*.1,0.,1.)*smoothstep(-.22,.18,vD));
     }`,
   }));

@@ -19,7 +19,7 @@ const { sin, cos, abs, min, max, PI } = Math;
 
 function bootGame(initialSeed) {
   const cv = document.getElementById('viewport'), ren = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
-  ren.setPixelRatio(min(window.devicePixelRatio || 1, 2)); ren.setSize(innerWidth, innerHeight); ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap; ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = 1.12;
+  ren.setPixelRatio(min(window.devicePixelRatio || 1, 2)); ren.setSize(innerWidth, innerHeight); ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap; ren.toneMapping = THREE.ACESFilmicToneMapping; ren.toneMappingExposure = 1.03;
   const cam = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.4, 2400), aud = createAudioEngine();
   let sc, ter, wd, nav, envV, ambV, crV, setV, lmV, entV, st, qm, mR, hud, cYaw = 0, cPit = 0.14, cZm = 1, drag = false, lx = 0, ly = 0, el = 0, rAcc = 0;
   const cPos = new THREE.Vector3(), cLk = new THREE.Vector3(), keys = new Set(), inp = { forward: false, backward: false, left: false, right: false, boost: false, jump: false };

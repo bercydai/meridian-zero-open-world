@@ -66,7 +66,7 @@ export function buildSettlement(scene, ter) {
 
   addCab(-25, 232, 0.55, true); addCab(-29, 244, 0.88, true); addCab(26, 232, -0.6, false); addWM(-39, 212, 0.35, true); addWM(41, 210, -0.35, false); addWM(-34, 102, 0.25, true); addCab(-26, 108, 0.45, true);
   addFn(-20, 240, -20, 224, 3); addFn(21, 240, 22, 224, 3); addFr(-13.8, 236.5);
-  addSg(15.6, 189, -0.34, 'FROSTPINE RIDGE', '244m ↗', '#56f2ff'); addSg(-13.6, 186, 0.34, 'SUNWARD OASIS', '↖ 243m', '#ff9d3b'); addSg(12.2, 104, -0.32, 'PRISM ARCH', '240m →', '#56f2ff');
+  addSg(16.8, 190, -0.34, 'FROSTPINE RIDGE', '244m ↗', '#56f2ff'); addSg(-14.2, 186, 0.34, 'SUNWARD OASIS', '↖ 243m', '#ff9d3b'); addSg(12.2, 104, -0.32, 'PRISM ARCH', '240m →', '#56f2ff');
   for (const v of VILLAGES) { const s = v.zone !== 'night'; addCab(v.x - 9, v.z - 5, 0.45, s, 0.92); addCab(v.x + 8, v.z + 6, -0.75, v.zone === 'seam' ? false : s, 0.88); addCab(v.x - 4, v.z + 11, 1.15, s, 0.82); addTent(v.x + 5, v.z - 8, 0.2, s); addFr(v.x, v.z + 1); }
   for (const wt of WATCHTOWERS) addWT(wt.x, wt.z, wt.zone === 'sun');
   for (const lh of LIGHTHOUSES) addLH(lh.x, lh.z, lh.zone === 'sun', lh.h);
